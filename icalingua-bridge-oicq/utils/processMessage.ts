@@ -6,7 +6,7 @@ import path from 'path'
 import type oicqAdapter from '../adapters/oicqAdapter'
 import getImageUrlByMd5 from './getImageUrlByMd5'
 import mime from './mime'
-import silkDecode from './silkDecode'
+import silkDecode, { silkDecodeBuffer } from './silkDecode'
 import formatDate from './formatDate'
 import { ImgPttElemPlus, MessageElemPlus } from '../types/MessageElemPlus'
 import sleep from './sleep'
@@ -68,28 +68,37 @@ const shiftMediaOrders = (message: Message, removedLength: number) => {
  * 后台解码 silk，不阻塞消息入库。
  * 等消息写入 DB 后再 replace + renew，避免与 addMessage 竞态。
  */
-const scheduleAsyncSilkDecode = (roomId: number, message: Message, url: string, fileIndex: number, fid?: string) => {
+const scheduleAsyncSilkDecode = (
+    roomId: number,
+    message: Message,
+    source: string | Buffer,
+    fileIndex: number,
+    fid?: string,
+) => {
     const messageId = message._id
     if (messageId === undefined || messageId === null || messageId === '') return
+
+    const decodeAudio = () => (Buffer.isBuffer(source) ? silkDecodeBuffer(source) : silkDecode(source))
+    const errSuffix = Buffer.isBuffer(source) ? '' : '\n' + source
 
     setImmediate(async () => {
         const completer = silkDecodeCompleter
         if (!completer) {
             try {
-                const fileName = await silkDecode(url)
+                const fileName = await decodeAudio()
                 const file = buildAudioFile(fileName, fid)
                 message.file = file
                 message.files[fileIndex] = file
                 message.content = clearDecodingPlaceholderContent(message.content)
             } catch (e) {
                 console.error(e)
-                message.content = '[语音转换失败]' + getErrorMessage(e) + '\n' + url
+                message.content = '[语音转换失败]' + getErrorMessage(e) + errSuffix
             }
             return
         }
 
         try {
-            const fileName = await silkDecode(url)
+            const fileName = await decodeAudio()
             const file = buildAudioFile(fileName, fid)
 
             if (completer.getMessage) {
@@ -119,7 +128,7 @@ const scheduleAsyncSilkDecode = (roomId: number, message: Message, url: string, 
             })
         } catch (e) {
             console.error(e)
-            message.content = '[语音转换失败]' + getErrorMessage(e) + '\n' + url
+            message.content = '[语音转换失败]' + getErrorMessage(e) + errSuffix
             try {
                 await completer.replaceMessage(roomId, messageId, message)
                 completer.renewMessage(roomId, String(messageId), {
@@ -648,8 +657,17 @@ const createProcessMessage = (adapter: typeof oicqAdapter) => {
                     case 'record': {
                         lastMessage.content = '[Audio]'
                         const recordUrl = m.data.url
-                        const recordFid = typeof m.data.file === 'string' ? m.data.file : undefined
-                        if (!recordUrl) {
+                        const rawFile = m.data.file as unknown
+                        const recordFid = typeof rawFile === 'string' ? rawFile : undefined
+                        const recordBuf = Buffer.isBuffer(rawFile)
+                            ? rawFile
+                            : rawFile instanceof Uint8Array
+                              ? Buffer.from(rawFile)
+                              : rawFile instanceof ArrayBuffer
+                                ? Buffer.from(new Uint8Array(rawFile))
+                                : undefined
+                        const decodeSource: string | Buffer | undefined = recordUrl || recordBuf
+                        if (!decodeSource) {
                             message.content += '[无法处理的语音]undefined'
                             break
                         }
@@ -665,15 +683,18 @@ const createProcessMessage = (adapter: typeof oicqAdapter) => {
                         if (canAsyncDecode) {
                             message.file = buildAudioFile(AUDIO_DECODING_FILE, recordFid)
                             message.files.push(message.file)
-                            scheduleAsyncSilkDecode(roomId, message, recordUrl, message.files.length - 1, recordFid)
+                            scheduleAsyncSilkDecode(roomId, message, decodeSource, message.files.length - 1, recordFid)
                         } else {
                             try {
-                                const fileName = await silkDecode(recordUrl)
+                                const fileName = Buffer.isBuffer(decodeSource)
+                                    ? await silkDecodeBuffer(decodeSource)
+                                    : await silkDecode(decodeSource)
                                 message.file = buildAudioFile(fileName, recordFid)
                                 message.files.push(message.file)
                             } catch (e) {
                                 console.error(e)
-                                message.content = '[语音转换失败]' + getErrorMessage(e) + '\n' + recordUrl
+                                const errSuffix = Buffer.isBuffer(decodeSource) ? '' : '\n' + decodeSource
+                                message.content = '[语音转换失败]' + getErrorMessage(e) + errSuffix
                             }
                         }
                         break
