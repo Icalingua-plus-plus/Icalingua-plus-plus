@@ -1675,18 +1675,127 @@ const adapter: typeof oicqAdapter = {
             resolve([])
         }
     },
-    setGroupNick(group: number, nick: string) {
-        bot.setGroupMemberCard(group, uin, nick)
+    async setGroupNick(group: number, nick: string): Promise<{ ok: boolean; error?: string }> {
+        try {
+            await bot.setGroupMemberCard(group, uin, typeof nick === 'string' ? nick : '')
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     },
-    setGroupBan(gin: number, uin: number, duration?: number) {
-        if (uin === 0) bot.setGroupWholeMute(gin, duration > 0)
-        else bot.setGroupMemberMute(gin, uin, duration || 0)
+    async setGroupCard(gin: number, memberUin: number, card: string): Promise<{ ok: boolean; error?: string }> {
+        try {
+            await bot.setGroupMemberCard(gin, memberUin, typeof card === 'string' ? card : '')
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     },
-    setGroupKick(gin: number, uin: number) {
-        bot.kickGroupMember(gin, uin)
+    async setGroupBan(gin: number, memberUin: number, duration = 0): Promise<{ ok: boolean; error?: string }> {
+        try {
+            if (memberUin === 0) await bot.setGroupWholeMute(gin, duration > 0)
+            else await bot.setGroupMemberMute(gin, memberUin, duration || 0)
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     },
-    setGroupLeave(gin: number) {
-        bot.quitGroup(gin)
+    async setGroupKick(
+        gin: number,
+        memberUin: number,
+        rejectAddRequest = false,
+    ): Promise<{ ok: boolean; error?: string }> {
+        try {
+            await bot.kickGroupMember(gin, memberUin, Boolean(rejectAddRequest))
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupLeave(gin: number, _isDismiss = false): Promise<{ ok: boolean; error?: string }> {
+        try {
+            await bot.quitGroup(gin)
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupAdmin(gin: number, memberUin: number, enable: boolean): Promise<{ ok: boolean; error?: string }> {
+        try {
+            await bot.setGroupMemberAdmin(gin, memberUin, Boolean(enable))
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupSpecialTitle(
+        gin: number,
+        memberUin: number,
+        title: string,
+    ): Promise<{ ok: boolean; error?: string }> {
+        try {
+            await bot.setGroupMemberSpecialTitle(gin, memberUin, typeof title === 'string' ? title : '')
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupName(gin: number, name: string): Promise<{ ok: boolean; error?: string }> {
+        const clean = typeof name === 'string' ? name.trim() : ''
+        if (!clean) return { ok: false, error: '群名称不能为空' }
+        try {
+            await bot.setGroupName(gin, clean)
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupEssence(
+        gin: number,
+        messageId: string,
+        isSet: boolean,
+        msgSeq?: number,
+    ): Promise<{ ok: boolean; error?: string }> {
+        try {
+            let seq = typeof msgSeq === 'number' && Number.isFinite(msgSeq) && msgSeq > 0 ? Math.trunc(msgSeq) : 0
+            if (seq <= 0) {
+                const decoded = decodeMessageId(String(messageId || ''))
+                if (decoded && decoded.messageSeq > 0) {
+                    seq = decoded.messageSeq
+                } else {
+                    const numeric = Number(messageId)
+                    if (Number.isFinite(numeric) && numeric > 0) {
+                        seq = Math.trunc(numeric)
+                    }
+                }
+            }
+            if (!Number.isFinite(seq) || seq <= 0) {
+                return { ok: false, error: '无法解析消息序号' }
+            }
+            await bot.setGroupEssenceMessage(Math.abs(gin), seq, Boolean(isSet))
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async getGroupEssenceMessages(
+        gin: number,
+        pageIndex = 0,
+        pageSize = 20,
+    ): Promise<{ ok: boolean; messages?: any[]; isEnd?: boolean; error?: string }> {
+        try {
+            const res: any = await bot.getGroupEssenceMessages(Math.abs(gin), pageIndex, pageSize)
+            return {
+                ok: true,
+                messages: Array.isArray(res?.messages) ? res.messages : [],
+                isEnd: Boolean(res?.is_end),
+            }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async getGroupHonorInfo(_gin: number, _type = 'all'): Promise<{ ok: boolean; data?: any; error?: string }> {
+        return { ok: false, error: '当前 Milky 适配器不支持协议端查询群荣誉' }
     },
     async sendGroupPoke(gin: number, uin: number) {
         if (gin === uin) {
@@ -1790,9 +1899,7 @@ const adapter: typeof oicqAdapter = {
                 bot.getUserProfile(uin).catch(() => null),
                 bot.getFriendInfo(uin).catch(() => null),
             ])
-            const area = [cleanProfileText(profile?.country), cleanProfileText(profile?.city)]
-                .filter(Boolean)
-                .join(' ')
+            const area = [cleanProfileText(profile?.country), cleanProfileText(profile?.city)].filter(Boolean).join(' ')
             resolve({
                 user_id: uin,
                 nickname: cleanProfileText(profile?.nickname) || cleanProfileText(friend?.friend?.nickname),

@@ -160,9 +160,7 @@ export default interface Adapter {
 
     setRoomNotifyMode?(roomId: number, notifyMode: RoomNotifyMode): any
 
-    syncNotificationSettings?(
-        resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void,
-    ): any
+    syncNotificationSettings?(resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void): any
 
     setRoomAutoDownload(roomId: number, autoDownload: boolean): any
 
@@ -206,11 +204,40 @@ export default interface Adapter {
 
     handleRequest(type: 'friend' | 'group', flag: string, accept?: boolean): any
 
-    setGroupKick(gin: number, uin: number): any
+    setGroupKick(gin: number, uin: number, rejectAddRequest?: boolean): any
 
-    setGroupLeave(gin: number): any
+    setGroupLeave(gin: number, isDismiss?: boolean): any
 
     setGroupBan(gin: number, uin: number, duration?: number): any
+
+    setGroupCard?(gin: number, uin: number, card: string): Promise<{ ok: boolean; error?: string }>
+
+    setGroupAdmin?(gin: number, uin: number, enable: boolean): Promise<{ ok: boolean; error?: string }>
+
+    setGroupSpecialTitle?(
+        gin: number,
+        uin: number,
+        title: string,
+        duration?: number,
+    ): Promise<{ ok: boolean; error?: string }>
+
+    setGroupName?(gin: number, name: string): Promise<{ ok: boolean; error?: string }>
+
+    setGroupEssence?(
+        gin: number,
+        messageId: string,
+        isSet: boolean,
+        msgSeq?: number,
+        msgRandom?: number,
+    ): Promise<{ ok: boolean; error?: string }>
+
+    getGroupEssenceMessages?(
+        gin: number,
+        pageIndex?: number,
+        pageSize?: number,
+    ): Promise<{ ok: boolean; messages?: any[]; isEnd?: boolean; error?: string }>
+
+    getGroupHonorInfo?(gin: number, type?: string): Promise<{ ok: boolean; data?: any; error?: string }>
 
     setGroupAnonymousBan(gin: number, flag: string, duration?: number): any
 

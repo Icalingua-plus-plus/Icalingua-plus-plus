@@ -349,8 +349,7 @@ const eventHandlers = {
             // create room
             room = createRoom(roomId, roomName)
             if (groupId) {
-                const initialMode =
-                    groupMsgMaskCache.get(groupId) ?? ((data as GroupMessageEventData).block ? 3 : 1)
+                const initialMode = groupMsgMaskCache.get(groupId) ?? ((data as GroupMessageEventData).block ? 3 : 1)
                 room.notifyMode = initialMode
                 room.priority = notifyModeToPriority(initialMode, true)
             }
@@ -1346,15 +1345,185 @@ const adapter = {
     getGroup(gin: number, resolve: (group: GroupInfo) => any) {
         resolve(bot.gl.get(gin))
     },
-    setGroupKick(gin: number, uin: number): any {
-        bot.setGroupKick(gin, uin)
+    async setGroupKick(gin: number, uin: number, rejectAddRequest = false): Promise<{ ok: boolean; error?: string }> {
+        try {
+            const ret: any = await bot.setGroupKick(gin, uin, Boolean(rejectAddRequest))
+            if (
+                ret &&
+                typeof ret === 'object' &&
+                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
+            ) {
+                throw new Error(ret.error?.message || `移出群成员失败 (${ret.retcode})`)
+            }
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     },
-    setGroupLeave(gin: number): any {
-        bot.setGroupLeave(gin)
+    async setGroupLeave(gin: number, isDismiss = false): Promise<{ ok: boolean; error?: string }> {
+        try {
+            const ret: any = await bot.setGroupLeave(gin, Boolean(isDismiss))
+            if (
+                ret &&
+                typeof ret === 'object' &&
+                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
+            ) {
+                throw new Error(ret.error?.message || `退群/解散失败 (${ret.retcode})`)
+            }
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     },
-    setGroupBan(gin: number, uin: number, duration?: number): any {
-        if (uin === 0) bot.setGroupWholeBan(gin, duration > 0)
-        else bot.setGroupBan(gin, uin, duration)
+    async setGroupBan(gin: number, uin: number, duration = 0): Promise<{ ok: boolean; error?: string }> {
+        try {
+            const ret: any =
+                uin === 0 ? await bot.setGroupWholeBan(gin, duration > 0) : await bot.setGroupBan(gin, uin, duration)
+            if (
+                ret &&
+                typeof ret === 'object' &&
+                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
+            ) {
+                throw new Error(ret.error?.message || `禁言操作失败 (${ret.retcode})`)
+            }
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupCard(gin: number, uin: number, card: string): Promise<{ ok: boolean; error?: string }> {
+        try {
+            const ret: any = await bot.setGroupCard(gin, uin, typeof card === 'string' ? card : '')
+            if (
+                ret &&
+                typeof ret === 'object' &&
+                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
+            ) {
+                throw new Error(ret.error?.message || `修改群名片失败 (${ret.retcode})`)
+            }
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupAdmin(gin: number, uin: number, enable: boolean): Promise<{ ok: boolean; error?: string }> {
+        try {
+            const client = bot as any
+            if (typeof client.setGroupAdmin !== 'function') {
+                return { ok: false, error: '当前协议库不支持设置管理员' }
+            }
+            const ret: any = await client.setGroupAdmin(gin, uin, Boolean(enable))
+            if (
+                ret &&
+                typeof ret === 'object' &&
+                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
+            ) {
+                throw new Error(ret.error?.message || `设置管理员失败 (${ret.retcode})`)
+            }
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupSpecialTitle(
+        gin: number,
+        uin: number,
+        title: string,
+        duration = -1,
+    ): Promise<{ ok: boolean; error?: string }> {
+        try {
+            const client = bot as any
+            if (typeof client.setGroupSpecialTitle !== 'function') {
+                return { ok: false, error: '当前协议库不支持设置群专属头衔' }
+            }
+            const ret: any = await client.setGroupSpecialTitle(
+                gin,
+                uin,
+                typeof title === 'string' ? title : '',
+                duration,
+            )
+            if (
+                ret &&
+                typeof ret === 'object' &&
+                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
+            ) {
+                throw new Error(ret.error?.message || `设置专属头衔失败 (${ret.retcode})`)
+            }
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupName(gin: number, name: string): Promise<{ ok: boolean; error?: string }> {
+        const clean = typeof name === 'string' ? name.trim() : ''
+        if (!clean) return { ok: false, error: '群名称不能为空' }
+        try {
+            const client = bot as any
+            if (typeof client.setGroupName !== 'function') {
+                return { ok: false, error: '当前协议库不支持修改群名称' }
+            }
+            const ret: any = await client.setGroupName(gin, clean)
+            if (
+                ret &&
+                typeof ret === 'object' &&
+                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
+            ) {
+                throw new Error(ret.error?.message || `修改群名称失败 (${ret.retcode})`)
+            }
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupEssence(
+        gin: number,
+        messageId: string,
+        isSet: boolean,
+        msgSeq?: number,
+        msgRandom?: number,
+    ): Promise<{ ok: boolean; error?: string }> {
+        try {
+            let seqid = 0
+            let random = 0
+            if (typeof msgSeq === 'number' && Number.isFinite(msgSeq) && msgSeq > 0) {
+                seqid = Math.trunc(msgSeq)
+                random = typeof msgRandom === 'number' && Number.isFinite(msgRandom) ? Math.trunc(msgRandom) : 0
+            } else {
+                const parsed = Buffer.from(String(messageId || ''), 'base64')
+                if (parsed.length < 16) {
+                    return { ok: false, error: '无法解析消息编号，无法操作精华消息' }
+                }
+                seqid = parsed.readUInt32BE(8)
+                random = parsed.readUInt32BE(12)
+            }
+            const retPacket = await bot.sendOidb(
+                isSet ? 'OidbSvc.0xeac_1' : 'OidbSvc.0xeac_2',
+                pb.encode({
+                    1: Math.abs(gin),
+                    2: seqid,
+                    3: random,
+                }),
+            )
+            const decoded = pb.decode(retPacket)
+            const errField = decoded?.[4]?.[1]
+            if (errField) {
+                const msg = Buffer.isBuffer(errField) ? errField.toString('utf8') : String(errField)
+                return { ok: false, error: msg || '操作精华消息失败' }
+            }
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async getGroupEssenceMessages(
+        _gin: number,
+        _pageIndex = 0,
+        _pageSize = 20,
+    ): Promise<{ ok: boolean; messages?: any[]; isEnd?: boolean; error?: string }> {
+        return { ok: false, error: '当前适配器不支持协议端查询精华消息' }
+    },
+    async getGroupHonorInfo(_gin: number, _type = 'all'): Promise<{ ok: boolean; data?: any; error?: string }> {
+        return { ok: false, error: '当前适配器不支持协议端查询群荣誉' }
     },
     async sendButtonCallback(groupId: number, msgSeq: number, appid: number, id: string, data: string): Promise<void> {
         const ret = await bot.sendButtonCallback(groupId, msgSeq, appid, id, data)
@@ -1501,10 +1670,7 @@ const adapter = {
             user_id: uin,
             nickname: ntProfile.nickname || cleanProfileText(stranger?.nickname) || cleanProfileText(friend?.nickname),
             remark: cleanProfileText(friend?.remark),
-            sex:
-                cleanProfileText(ntProfile.sex) ||
-                cleanProfileText(stranger?.sex) ||
-                cleanProfileText(friend?.sex),
+            sex: cleanProfileText(ntProfile.sex) || cleanProfileText(stranger?.sex) || cleanProfileText(friend?.sex),
             age: ntProfile.age || strangerAge,
             birthday: ntProfile.birthday || '',
             area: cleanProfileText(stranger?.area),
@@ -2724,11 +2890,12 @@ const adapter = {
                     ack?.({ ok: false, error: `未知请求类型: ${type}` })
                     return null
             }
-            const code = typeof res?.error?.code === 'number'
-                ? res.error.code
-                : typeof res?.retcode === 'number'
-                    ? res.retcode
-                    : typeof res?.result === 'number'
+            const code =
+                typeof res?.error?.code === 'number'
+                    ? res.error.code
+                    : typeof res?.retcode === 'number'
+                      ? res.retcode
+                      : typeof res?.result === 'number'
                         ? res.result
                         : 0
             if (res?.error || code !== 0) {

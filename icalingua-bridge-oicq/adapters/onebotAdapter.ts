@@ -1337,9 +1337,14 @@ const adapter: typeof oicqAdapter = {
             await bot.sendGroupForwardMessage(-target, nodes)
         }
     },
-    setGroupBan(gin: number, uin: number, duration?: number): any {
-        if (uin === 0) bot.setGroupWholeBan(gin, duration > 0)
-        else bot.setGroupBan(gin, uin, duration)
+    async setGroupBan(gin: number, memberUin: number, duration = 0): Promise<{ ok: boolean; error?: string }> {
+        try {
+            if (memberUin === 0) await bot.setGroupWholeBan(gin, duration > 0)
+            else await bot.setGroupBan(gin, memberUin, duration)
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     },
     setGroupAnonymousBan(gin: number, flag: string, duration?: number): any {
         bot.setGroupAnonymousBan(gin, flag, duration)
@@ -1350,11 +1355,113 @@ const adapter: typeof oicqAdapter = {
     setFriendRemark(uin: number, remark: string): any {
         bot.setFriendRemark(uin, remark)
     },
-    setGroupKick(gin: number, uin: number): any {
-        bot.setGroupKick(gin, uin)
+    async setGroupKick(
+        gin: number,
+        memberUin: number,
+        rejectAddRequest = false,
+    ): Promise<{ ok: boolean; error?: string }> {
+        try {
+            await bot.setGroupKick(gin, memberUin, Boolean(rejectAddRequest))
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     },
-    setGroupLeave(gin: number): any {
-        bot.setGroupLeave(gin)
+    async setGroupLeave(gin: number, isDismiss = false): Promise<{ ok: boolean; error?: string }> {
+        try {
+            await bot.setGroupLeave(gin, Boolean(isDismiss))
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupCard(gin: number, memberUin: number, card: string): Promise<{ ok: boolean; error?: string }> {
+        try {
+            await bot.setGroupCard(gin, memberUin, typeof card === 'string' ? card : '')
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupAdmin(gin: number, memberUin: number, enable: boolean): Promise<{ ok: boolean; error?: string }> {
+        try {
+            await bot.setGroupAdmin(gin, memberUin, Boolean(enable))
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupSpecialTitle(
+        gin: number,
+        memberUin: number,
+        title: string,
+        duration = -1,
+    ): Promise<{ ok: boolean; error?: string }> {
+        try {
+            await bot.setGroupSpecialTitle(gin, memberUin, typeof title === 'string' ? title : '', duration)
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupName(gin: number, name: string): Promise<{ ok: boolean; error?: string }> {
+        const clean = typeof name === 'string' ? name.trim() : ''
+        if (!clean) return { ok: false, error: '群名称不能为空' }
+        try {
+            await bot.setGroupName(gin, clean)
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setGroupEssence(
+        _gin: number,
+        messageId: string,
+        isSet: boolean,
+        msgSeq?: number,
+    ): Promise<{ ok: boolean; error?: string }> {
+        try {
+            const parsedId = Number(messageId)
+            const msgId =
+                Number.isFinite(parsedId) && parsedId !== 0
+                    ? Math.trunc(parsedId)
+                    : typeof msgSeq === 'number' && Number.isFinite(msgSeq) && msgSeq > 0
+                      ? Math.trunc(msgSeq)
+                      : NaN
+            if (!Number.isFinite(msgId)) {
+                return { ok: false, error: '无法解析消息 ID' }
+            }
+            if (isSet) {
+                await bot.setEssenceMsg(msgId)
+            } else {
+                await bot.deleteEssenceMsg(msgId)
+            }
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async getGroupEssenceMessages(
+        gin: number,
+    ): Promise<{ ok: boolean; messages?: any[]; isEnd?: boolean; error?: string }> {
+        try {
+            const list = await bot.getEssenceMsgList(Math.abs(gin))
+            return {
+                ok: true,
+                messages: Array.isArray(list) ? list : [],
+                isEnd: true,
+            }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async getGroupHonorInfo(gin: number, type = 'all'): Promise<{ ok: boolean; data?: any; error?: string }> {
+        try {
+            const data = await bot.getGroupHonorInfo(Math.abs(gin), type || 'all')
+            return { ok: true, data }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     },
     async getFriend(uin: number, resolve: (friend: FriendInfo) => any) {
         const list = await bot.getFriendList()

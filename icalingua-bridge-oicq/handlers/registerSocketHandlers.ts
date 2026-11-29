@@ -183,9 +183,182 @@ export default (io: Server, socket: Socket, adapter: typeof oicqAdapter) => {
     socket.on('getGroupMembers', adapter.getGroupMembers)
     socket.on('getSystemMsg', adapter.getSystemMsg)
     socket.on('handleRequest', adapter.handleRequest)
-    socket.on('setGroupLeave', adapter.setGroupLeave)
-    socket.on('setGroupKick', adapter.setGroupKick)
-    socket.on('setGroupBan', adapter.setGroupBan)
+    socket.on(
+        'setGroupLeave',
+        async (
+            gin: number,
+            isDismissOrResolve?: boolean | ((res: { ok: boolean; error?: string }) => void),
+            maybeResolve?: (res: { ok: boolean; error?: string }) => void,
+        ) => {
+            const resolve = typeof isDismissOrResolve === 'function' ? isDismissOrResolve : maybeResolve
+            const isDismiss = typeof isDismissOrResolve === 'boolean' ? isDismissOrResolve : false
+            try {
+                const res = await adapter.setGroupLeave(gin, isDismiss)
+                resolve?.(res && typeof res === 'object' ? res : { ok: true })
+            } catch (error) {
+                resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
+    socket.on(
+        'setGroupKick',
+        async (
+            gin: number,
+            uin: number,
+            rejectOrResolve?: boolean | ((res: { ok: boolean; error?: string }) => void),
+            maybeResolve?: (res: { ok: boolean; error?: string }) => void,
+        ) => {
+            const resolve = typeof rejectOrResolve === 'function' ? rejectOrResolve : maybeResolve
+            const rejectAddRequest = typeof rejectOrResolve === 'boolean' ? rejectOrResolve : false
+            try {
+                const res = await adapter.setGroupKick(gin, uin, rejectAddRequest)
+                resolve?.(res && typeof res === 'object' ? res : { ok: true })
+            } catch (error) {
+                resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
+    socket.on(
+        'setGroupBan',
+        async (
+            gin: number,
+            uin: number,
+            durationOrResolve?: number | ((res: { ok: boolean; error?: string }) => void),
+            maybeResolve?: (res: { ok: boolean; error?: string }) => void,
+        ) => {
+            const resolve = typeof durationOrResolve === 'function' ? durationOrResolve : maybeResolve
+            const duration = typeof durationOrResolve === 'number' ? durationOrResolve : 0
+            try {
+                const res = await adapter.setGroupBan(gin, uin, duration)
+                resolve?.(res && typeof res === 'object' ? res : { ok: true })
+            } catch (error) {
+                resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
+    socket.on(
+        'setGroupCard',
+        async (gin: number, uin: number, card: string, resolve?: (res: { ok: boolean; error?: string }) => void) => {
+            try {
+                if (!adapter.setGroupCard) throw new Error('当前 Bridge 适配器不支持修改群名片')
+                resolve?.(await adapter.setGroupCard(gin, uin, card))
+            } catch (error) {
+                resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
+    socket.on(
+        'setGroupAdmin',
+        async (gin: number, uin: number, enable: boolean, resolve?: (res: { ok: boolean; error?: string }) => void) => {
+            try {
+                if (!adapter.setGroupAdmin) throw new Error('当前 Bridge 适配器不支持设置管理员')
+                resolve?.(await adapter.setGroupAdmin(gin, uin, enable))
+            } catch (error) {
+                resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
+    socket.on(
+        'setGroupSpecialTitle',
+        async (
+            gin: number,
+            uin: number,
+            title: string,
+            durationOrResolve?: number | ((res: { ok: boolean; error?: string }) => void),
+            maybeResolve?: (res: { ok: boolean; error?: string }) => void,
+        ) => {
+            const resolve = typeof durationOrResolve === 'function' ? durationOrResolve : maybeResolve
+            const duration = typeof durationOrResolve === 'number' ? durationOrResolve : -1
+            try {
+                if (!adapter.setGroupSpecialTitle) throw new Error('当前 Bridge 适配器不支持设置专属头衔')
+                resolve?.(await adapter.setGroupSpecialTitle(gin, uin, title, duration))
+            } catch (error) {
+                resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
+    socket.on(
+        'setGroupName',
+        async (gin: number, name: string, resolve?: (res: { ok: boolean; error?: string }) => void) => {
+            try {
+                if (!adapter.setGroupName) throw new Error('当前 Bridge 适配器不支持修改群名称')
+                resolve?.(await adapter.setGroupName(gin, name))
+            } catch (error) {
+                resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
+    socket.on(
+        'setGroupEssence',
+        async (
+            gin: number,
+            messageId: string,
+            isSet: boolean,
+            msgSeqOrResolve?: number | ((res: { ok: boolean; error?: string }) => void),
+            msgRandomOrResolve?: number | ((res: { ok: boolean; error?: string }) => void),
+            maybeResolve?: (res: { ok: boolean; error?: string }) => void,
+        ) => {
+            const resolve =
+                typeof msgSeqOrResolve === 'function'
+                    ? msgSeqOrResolve
+                    : typeof msgRandomOrResolve === 'function'
+                      ? msgRandomOrResolve
+                      : maybeResolve
+            const msgSeq = typeof msgSeqOrResolve === 'number' ? msgSeqOrResolve : undefined
+            const msgRandom = typeof msgRandomOrResolve === 'number' ? msgRandomOrResolve : undefined
+            try {
+                if (!adapter.setGroupEssence) throw new Error('当前 Bridge 适配器不支持设置群精华消息')
+                resolve?.(await adapter.setGroupEssence(gin, messageId, Boolean(isSet), msgSeq, msgRandom))
+            } catch (error) {
+                resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
+    socket.on(
+        'getGroupEssenceMessages',
+        async (
+            gin: number,
+            pageIndexOrResolve?:
+                number | ((res: { ok: boolean; messages?: any[]; isEnd?: boolean; error?: string }) => void),
+            pageSizeOrResolve?:
+                number | ((res: { ok: boolean; messages?: any[]; isEnd?: boolean; error?: string }) => void),
+            maybeResolve?: (res: { ok: boolean; messages?: any[]; isEnd?: boolean; error?: string }) => void,
+        ) => {
+            const resolve =
+                typeof pageIndexOrResolve === 'function'
+                    ? pageIndexOrResolve
+                    : typeof pageSizeOrResolve === 'function'
+                      ? pageSizeOrResolve
+                      : maybeResolve
+            const pageIndex = typeof pageIndexOrResolve === 'number' ? pageIndexOrResolve : 0
+            const pageSize = typeof pageSizeOrResolve === 'number' ? pageSizeOrResolve : 20
+            try {
+                if (!adapter.getGroupEssenceMessages) {
+                    throw new Error('当前 Bridge 适配器不支持获取群精华消息')
+                }
+                resolve?.(await adapter.getGroupEssenceMessages(gin, pageIndex, pageSize))
+            } catch (error) {
+                resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
+    socket.on(
+        'getGroupHonorInfo',
+        async (
+            gin: number,
+            typeOrResolve?: string | ((res: { ok: boolean; data?: any; error?: string }) => void),
+            maybeResolve?: (res: { ok: boolean; data?: any; error?: string }) => void,
+        ) => {
+            const resolve = typeof typeOrResolve === 'function' ? typeOrResolve : maybeResolve
+            const type = typeof typeOrResolve === 'string' ? typeOrResolve : 'all'
+            try {
+                if (!adapter.getGroupHonorInfo) throw new Error('当前 Bridge 适配器不支持获取群荣誉信息')
+                resolve?.(await adapter.getGroupHonorInfo(gin, type))
+            } catch (error) {
+                resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
     socket.on('setGroupAnonymousBan', adapter.setGroupAnonymousBan)
     socket.on('sendButtonCallback', adapter.sendButtonCallback)
     socket.on('setGroupRemark', adapter.setGroupRemark)

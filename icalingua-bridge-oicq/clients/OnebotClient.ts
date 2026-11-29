@@ -396,6 +396,17 @@ export default class extends EventEmitter<{
         }>('get_group_member_info', { group_id, user_id, no_cache })
     public setGroupCard = (group_id: number, user_id: number, card: string) =>
         this.callApi('set_group_card', { group_id, user_id, card })
+    public setGroupAdmin = (group_id: number, user_id: number, enable: boolean) =>
+        this.callApi('set_group_admin', { group_id, user_id, enable })
+    public setGroupSpecialTitle = (group_id: number, user_id: number, special_title: string, duration = -1) =>
+        this.callApi('set_group_special_title', { group_id, user_id, special_title, duration })
+    public setGroupName = (group_id: number, group_name: string) =>
+        this.callApi('set_group_name', { group_id, group_name })
+    public setEssenceMsg = (message_id: number) => this.callApi('set_essence_msg', { message_id })
+    public deleteEssenceMsg = (message_id: number) => this.callApi('delete_essence_msg', { message_id })
+    public getEssenceMsgList = (group_id: number) => this.callApi<any[]>('get_essence_msg_list', { group_id })
+    public getGroupHonorInfo = (group_id: number, type = 'all') =>
+        this.callApi<any>('get_group_honor_info', { group_id, type })
     public getGroupMemberList = (group_id: number, no_cache = false) =>
         this.callApi<Awaited<ReturnType<typeof this.getGroupMemberInfo>>[]>('get_group_member_list', {
             group_id,
