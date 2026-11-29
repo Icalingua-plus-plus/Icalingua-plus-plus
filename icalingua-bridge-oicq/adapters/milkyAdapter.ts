@@ -6,9 +6,11 @@ import MongoStorageProvider from '@icalingua/storage-providers/MongoStorageProvi
 import RedisStorageProvider from '@icalingua/storage-providers/RedisStorageProvider'
 import SQLStorageProvider from '@icalingua/storage-providers/SQLStorageProvider'
 import { FavoriteRequest, FavoriteResponse } from '@icalingua/types/Favorites'
+import { SelfProfileActionResult, SelfProfileResponse } from '@icalingua/types/SelfProfile'
 import { broadcast, broadcastDatabaseUpgradeProgress } from '../providers/socketIoProvider'
 import MilkyClient, { IncomingMessage } from '../clients/MilkyClient'
-import Room from '@icalingua/types/Room'
+import Room, { RoomNotifyMode } from '@icalingua/types/Room'
+import { inferNotifyMode, normalizeNotifyMode, notifyModeToPriority } from '../utils/notifyMode'
 import axios from 'axios'
 import ChatGroup from '@icalingua/types/ChatGroup'
 import clients from '../utils/clients'
@@ -50,6 +52,14 @@ import { deleteUploadedFile, getUploadedFileUri, getUploadedFileName, getTempDir
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
+
+const cleanProfileText = (val: unknown): string => {
+    if (typeof val !== 'string') return ''
+    const trimmed = val.trim()
+    const lower = trimmed.toLowerCase()
+    if (!trimmed || lower === 'unknown' || lower === 'null') return ''
+    return trimmed
+}
 
 let bot: MilkyClient
 let loginForm: LoginForm
@@ -459,6 +469,7 @@ const attachEventHandler = () => {
         if (message.file && message.file.type.startsWith('image/')) image = message.file.url
         broadcast('notify', {
             priority: room.priority,
+            notifyMode: inferNotifyMode(room),
             roomId,
             at,
             isSelfMsg,
@@ -1773,6 +1784,30 @@ const adapter: typeof oicqAdapter = {
             resolve(null)
         }
     },
+    async getUserProfile(uin: number, resolve) {
+        try {
+            const [profile, friend] = await Promise.all([
+                bot.getUserProfile(uin).catch(() => null),
+                bot.getFriendInfo(uin).catch(() => null),
+            ])
+            const area = [cleanProfileText(profile?.country), cleanProfileText(profile?.city)]
+                .filter(Boolean)
+                .join(' ')
+            resolve({
+                user_id: uin,
+                nickname: cleanProfileText(profile?.nickname) || cleanProfileText(friend?.friend?.nickname),
+                remark: cleanProfileText(profile?.remark) || cleanProfileText(friend?.friend?.remark),
+                sex: cleanProfileText(profile?.sex) || cleanProfileText(friend?.friend?.sex),
+                age: Number(profile?.age) > 0 ? Number(profile?.age) : 0,
+                birthday: '',
+                area,
+                signature: cleanProfileText(profile?.bio),
+                isFriend: Boolean(friend?.friend),
+            })
+        } catch {
+            resolve(null)
+        }
+    },
 
     // 存储相关
     async fetchMessages(
@@ -1916,6 +1951,16 @@ const adapter: typeof oicqAdapter = {
     },
     async setRoomPriority(roomId: number, priority: 1 | 2 | 3 | 4 | 5) {
         await clients.updateRoomSettings(storage, roomId, { priority })
+    },
+    async setRoomNotifyMode(roomId: number, notifyMode: RoomNotifyMode) {
+        const isGroup = roomId < 0
+        const normalized = normalizeNotifyMode(notifyMode, isGroup)
+        if (!normalized) return
+        const priority = notifyModeToPriority(normalized, isGroup)
+        await clients.updateRoomSettings(storage, roomId, { notifyMode: normalized, priority })
+    },
+    async syncNotificationSettings(resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void) {
+        resolve?.({ ok: false, syncedGroups: 0, error: '当前协议适配器暂不支持同步 QQ 通知设置' })
     },
     async setRoomAutoDownload(roomId: number, autoDownload: boolean) {
         await storage.updateRoom(roomId, { autoDownload })
@@ -2080,7 +2125,13 @@ const adapter: typeof oicqAdapter = {
 
     // 未实现/不支持的功能
     disabledFeatures: ['IdLogin', 'OnlineStatus'],
-    async handleRequest(type: 'friend' | 'group', flag: string, accept: boolean = true) {
+    async handleRequest(
+        type: 'friend' | 'group',
+        flag: string,
+        accept: boolean = true,
+        cb?: (res: { ok: boolean; error?: string }) => void,
+    ) {
+        const ack = typeof cb === 'function' ? cb : undefined
         try {
             if (flag.startsWith('milky_friend:')) {
                 // flag 格式: milky_friend:{initiator_uid}:{is_filtered}
@@ -2092,6 +2143,7 @@ const adapter: typeof oicqAdapter = {
                 } else {
                     await bot.rejectFriendRequest(initiatorUid, isFiltered)
                 }
+                ack?.({ ok: true })
             } else if (flag.startsWith('milky_group_join:') || flag.startsWith('milky_group_invited:')) {
                 // flag 格式: milky_group_join:{notification_seq}:{group_id}:{is_filtered}
                 //          milky_group_invited:{notification_seq}:{group_id}:{is_filtered}
@@ -2107,6 +2159,7 @@ const adapter: typeof oicqAdapter = {
                 } else {
                     await bot.rejectGroupRequest(notificationSeq, notificationType, groupId, isFiltered)
                 }
+                ack?.({ ok: true })
             } else if (flag.startsWith('milky_group_invitation:')) {
                 // flag 格式: milky_group_invitation:{invitation_seq}:{group_id}
                 const parts = flag.split(':')
@@ -2117,12 +2170,17 @@ const adapter: typeof oicqAdapter = {
                 } else {
                     await bot.rejectGroupInvitation(groupId, invitationSeq)
                 }
+                ack?.({ ok: true })
             } else {
-                clients.messageError('未知的请求标志: ' + flag)
+                const errMsg = '未知的请求标志: ' + flag
+                clients.messageError(errMsg)
+                ack?.({ ok: false, error: errMsg })
             }
-        } catch (e) {
+        } catch (e: any) {
+            const errMsg = String(e?.message || e)
             console.error('处理请求失败:', e)
-            clients.messageError('处理请求失败: ' + e.message)
+            clients.messageError('处理请求失败: ' + errMsg)
+            ack?.({ ok: false, error: errMsg })
         }
         return null
     },
@@ -2295,8 +2353,10 @@ const adapter: typeof oicqAdapter = {
             try {
                 const friendReqs = await bot.getFriendRequests()
                 for (const req of friendReqs.requests) {
+                    if ((req as any).state && (req as any).state !== 'pending') continue
                     const flag = `milky_friend:${req.initiator_uid}:${req.is_filtered}`
                     ret_msg[flag] = {
+                        request_type: 'friend',
                         sub_type: 'add',
                         user_id: req.initiator_id,
                         nickname: String(req.initiator_id),
@@ -2314,6 +2374,7 @@ const adapter: typeof oicqAdapter = {
             try {
                 const groupNotifs = await bot.getGroupNotifications()
                 for (const notif of groupNotifs.notifications) {
+                    if ((notif as any).state && (notif as any).state !== 'pending') continue
                     let flag: string
                     let data: any
                     let groupName = String(notif.group_id)
@@ -2324,6 +2385,7 @@ const adapter: typeof oicqAdapter = {
                     if (notif.notification_type === 'join_request') {
                         flag = `milky_group_join:${notif.notification_seq}:${notif.group_id}:${notif.is_filtered}`
                         data = {
+                            request_type: 'group',
                             sub_type: 'add',
                             group_id: notif.group_id,
                             group_name: groupName,
@@ -2336,6 +2398,7 @@ const adapter: typeof oicqAdapter = {
                     } else if (notif.notification_type === 'invited_join_request') {
                         flag = `milky_group_invited:${notif.notification_seq}:${notif.group_id}:${notif.is_filtered}`
                         data = {
+                            request_type: 'group',
                             sub_type: 'add',
                             group_id: notif.group_id,
                             group_name: groupName,
@@ -2377,6 +2440,61 @@ const adapter: typeof oicqAdapter = {
     },
     async deleteLoginDevice(flag) {
         return null
+    },
+    async getSelfProfile(): Promise<SelfProfileResponse> {
+        try {
+            const data = await bot.getUserProfile(uin)
+            return {
+                ok: true,
+                profile: {
+                    uin,
+                    nickname: data?.nickname || nickname || '',
+                    signature: data?.bio || '',
+                },
+            }
+        } catch (error) {
+            return {
+                ok: false,
+                error: error instanceof Error ? error.message : String(error),
+            }
+        }
+    },
+    async setSelfNickname(newNick: string): Promise<SelfProfileActionResult> {
+        const clean = typeof newNick === 'string' ? newNick.trim() : ''
+        if (!clean) return { ok: false, error: '昵称不能为空' }
+        try {
+            await bot.setNickname(clean)
+            nickname = clean
+            bot.setCachedNickname(clean)
+            sendOnlineState()
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setSelfSignature(signature: string): Promise<SelfProfileActionResult> {
+        try {
+            await bot.setBio(typeof signature === 'string' ? signature : '')
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setSelfAvatar(file: Buffer | string): Promise<SelfProfileActionResult> {
+        try {
+            let uri: string
+            if (Buffer.isBuffer(file)) {
+                uri = `base64://${file.toString('base64')}`
+            } else if (/^(https?:|file:|base64:)\/\//i.test(file)) {
+                uri = file
+            } else {
+                uri = `base64://${fs.readFileSync(file).toString('base64')}`
+            }
+            await bot.setAvatar(uri)
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     },
     logOut() {
         return storage?.close()

@@ -250,6 +250,10 @@ export default class MilkyClient extends EventEmitter<MilkyClientEvents> {
         return this._nickname
     }
 
+    setCachedNickname(nick: string) {
+        this._nickname = nick
+    }
+
     async connect(): Promise<void> {
         // 如果已有连接，先清理
         if (this.eventSource) {
@@ -431,6 +435,18 @@ export default class MilkyClient extends EventEmitter<MilkyClientEvents> {
             city: string
             school: string
         }>
+    }
+
+    async setNickname(newNickname: string) {
+        return this.client.fetch('set_nickname' as any, { new_nickname: newNickname } as any)
+    }
+
+    async setBio(newBio: string) {
+        return this.client.fetch('set_bio' as any, { new_bio: newBio } as any)
+    }
+
+    async setAvatar(uri: string) {
+        return this.client.fetch('set_avatar' as any, { uri } as any)
     }
 
     async sendPrivateMessage(userId: number, message: OutgoingSegment[]) {

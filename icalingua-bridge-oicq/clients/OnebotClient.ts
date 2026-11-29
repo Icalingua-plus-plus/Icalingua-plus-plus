@@ -358,7 +358,13 @@ export default class extends EventEmitter<{
             level: number
             login_days: number
             remark?: string
+            longNick?: string
+            sign?: string
+            personal_note?: string
         }>('get_stranger_info', { no_cache, user_id })
+    public setQqProfile = (profile: { nickname?: string; personal_note?: string }) =>
+        this.callApi('set_qq_profile', profile)
+    public setQqAvatar = (file: string) => this.callApi('set_qq_avatar', { file })
     public getFriendList = () =>
         this.callApi<
             {

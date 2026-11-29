@@ -7,9 +7,11 @@ import RedisStorageProvider from '@icalingua/storage-providers/RedisStorageProvi
 import SQLStorageProvider from '@icalingua/storage-providers/SQLStorageProvider'
 import { broadcast, broadcastDatabaseUpgradeProgress } from '../providers/socketIoProvider'
 import OnebotClient, { GroupMessage } from '../clients/OnebotClient'
-import Room from '@icalingua/types/Room'
+import Room, { RoomNotifyMode } from '@icalingua/types/Room'
+import { inferNotifyMode, normalizeNotifyMode, notifyModeToPriority } from '../utils/notifyMode'
 import ChatGroup from '@icalingua/types/ChatGroup'
 import { FavoriteRequest, FavoriteResponse } from '@icalingua/types/Favorites'
+import { SelfProfileActionResult, SelfProfileResponse } from '@icalingua/types/SelfProfile'
 import clients from '../utils/clients'
 import IgnoreChatInfo from '@icalingua/types/IgnoreChatInfo'
 import getSysInfo from '../utils/getSysInfo'
@@ -49,6 +51,14 @@ import md5 from 'md5'
 import path from 'path'
 import fsP from 'fs/promises'
 import { deleteUploadedFile, getUploadedFilePath, getUploadedFileName } from '../utils/uploadFileManager'
+
+const cleanProfileText = (val: unknown): string => {
+    if (typeof val !== 'string') return ''
+    const trimmed = val.trim()
+    const lower = trimmed.toLowerCase()
+    if (!trimmed || lower === 'unknown' || lower === 'null') return ''
+    return trimmed
+}
 
 let bot: OnebotClient
 let loginForm: LoginForm
@@ -237,6 +247,7 @@ const attachEventHandler = () => {
         if (message.file && message.file.type.startsWith('image/')) image = message.file.url
         broadcast('notify', {
             priority: room.priority,
+            notifyMode: inferNotifyMode(room),
             roomId,
             at,
             isSelfMsg,
@@ -1350,6 +1361,31 @@ const adapter: typeof oicqAdapter = {
         const friend = list.find((f) => f.user_id === uin)
         resolve(friend && { ...friend, age: 0, sex: 'unknown' })
     },
+    async getUserProfile(uin: number, resolve: (profile: any) => any) {
+        try {
+            const [stranger, list] = await Promise.all([
+                bot.getStrangerInfo(uin, true).catch(() => null),
+                bot.getFriendList().catch(() => []),
+            ])
+            const friend = list.find((f) => f.user_id === uin)
+            resolve({
+                user_id: uin,
+                nickname: cleanProfileText(stranger?.nickname) || cleanProfileText(friend?.nickname),
+                remark: cleanProfileText(friend?.remark) || cleanProfileText(stranger?.remark),
+                sex: cleanProfileText(stranger?.sex),
+                age: Number(stranger?.age) > 0 ? Number(stranger?.age) : 0,
+                birthday: '',
+                area: '',
+                signature:
+                    cleanProfileText(stranger?.sign) ||
+                    cleanProfileText(stranger?.longNick) ||
+                    cleanProfileText(stranger?.personal_note),
+                isFriend: Boolean(friend),
+            })
+        } catch {
+            resolve(null)
+        }
+    },
     async getGroup(gin: number, resolve: (group: GroupInfo) => any) {
         const it = await bot.getGroupInfo(gin)
         await resolve({
@@ -1681,6 +1717,16 @@ const adapter: typeof oicqAdapter = {
     async setRoomPriority(roomId: number, priority: 1 | 2 | 3 | 4 | 5) {
         await clients.updateRoomSettings(storage, roomId, { priority })
     },
+    async setRoomNotifyMode(roomId: number, notifyMode: RoomNotifyMode) {
+        const isGroup = roomId < 0
+        const normalized = normalizeNotifyMode(notifyMode, isGroup)
+        if (!normalized) return
+        const priority = notifyModeToPriority(normalized, isGroup)
+        await clients.updateRoomSettings(storage, roomId, { notifyMode: normalized, priority })
+    },
+    async syncNotificationSettings(resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void) {
+        resolve?.({ ok: false, syncedGroups: 0, error: '当前协议适配器暂不支持同步 QQ 通知设置' })
+    },
     async setRoomAutoDownload(roomId: number, autoDownload: boolean) {
         await storage.updateRoom(roomId, { autoDownload })
     },
@@ -1842,6 +1888,71 @@ const adapter: typeof oicqAdapter = {
     },
     async deleteLoginDevice(flag: string) {
         return null
+    },
+    async getSelfProfile(): Promise<SelfProfileResponse> {
+        try {
+            let info: Awaited<ReturnType<typeof bot.getStrangerInfo>> | null = null
+            try {
+                info = await bot.getStrangerInfo(uin, true)
+            } catch {
+                info = null
+            }
+            const loginInfo = info ? null : await bot.getLoginInfo().catch(() => null)
+            return {
+                ok: true,
+                profile: {
+                    uin,
+                    nickname: info?.nickname || loginInfo?.nickname || nickname || '',
+                    signature: info?.longNick || info?.sign || info?.personal_note || '',
+                },
+            }
+        } catch (error) {
+            return {
+                ok: false,
+                error: error instanceof Error ? error.message : String(error),
+            }
+        }
+    },
+    async setSelfNickname(newNick: string): Promise<SelfProfileActionResult> {
+        const clean = typeof newNick === 'string' ? newNick.trim() : ''
+        if (!clean) return { ok: false, error: '昵称不能为空' }
+        try {
+            await bot.setQqProfile({ nickname: clean })
+            nickname = clean
+            sendOnlineState()
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setSelfSignature(signature: string): Promise<SelfProfileActionResult> {
+        try {
+            const payload: { nickname?: string; personal_note?: string } = {
+                personal_note: typeof signature === 'string' ? signature : '',
+            }
+            if (nickname) payload.nickname = nickname
+            await bot.setQqProfile(payload)
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    },
+    async setSelfAvatar(file: Buffer | string): Promise<SelfProfileActionResult> {
+        try {
+            let uri: string
+            if (Buffer.isBuffer(file)) {
+                uri = `base64://${file.toString('base64')}`
+            } else if (/^(https?:|file:|base64:)\/\//i.test(file)) {
+                uri = file
+            } else {
+                const buf = await fsP.readFile(file)
+                uri = `base64://${buf.toString('base64')}`
+            }
+            await bot.setQqAvatar(uri)
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     },
 
     // 没必要实现的动作

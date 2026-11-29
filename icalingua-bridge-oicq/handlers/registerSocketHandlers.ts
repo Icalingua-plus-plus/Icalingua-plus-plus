@@ -1,5 +1,6 @@
 import { FlashTransfer, type FlashTransferMetadata } from 'oicq-icalingua-plus-plus'
 import crypto from 'crypto'
+import fs from 'fs'
 import type {
     FlashTransferRequest,
     FlashTransferResponse,
@@ -9,6 +10,7 @@ import Message from '@icalingua/types/Message'
 import MessagePageOptions, { MessagePagination, MessageSearchPagination } from '@icalingua/types/MessagePage'
 import type { StickerSearchPage } from '@icalingua/types/StickerSearch'
 import { FavoriteRequest, FavoriteResponse } from '@icalingua/types/Favorites'
+import type { SelfProfileActionResult, SelfProfileResponse } from '@icalingua/types/SelfProfile'
 import { Server, Socket } from 'socket.io'
 import type { MessageReactionRequest } from '@icalingua/types/Message'
 import type oicqAdapter from '../adapters/oicqAdapter'
@@ -167,6 +169,8 @@ export default (io: Server, socket: Socket, adapter: typeof oicqAdapter) => {
     socket.on('setRoomAutoDownload', adapter.setRoomAutoDownload)
     socket.on('setRoomAutoDownloadPath', adapter.setRoomAutoDownloadPath)
     socket.on('setRoomPriority', adapter.setRoomPriority)
+    socket.on('setRoomNotifyMode', adapter.setRoomNotifyMode)
+    socket.on('syncNotificationSettings', adapter.syncNotificationSettings)
     socket.on('updateMessage', adapter.updateMessage)
     socket.on('updateRoom', adapter.updateRoom)
     socket.on('getCookies', adapter.getCookies)
@@ -195,6 +199,18 @@ export default (io: Server, socket: Socket, adapter: typeof oicqAdapter) => {
     socket.on('login-verify-reLogin', adapter.reLogin)
     socket.on('login-slider-ticket', adapter.sliderLogin)
     socket.on('getFriend', adapter.getFriend)
+    socket.on('getUserProfile', async (uin: number, resolve?: (profile: any) => void) => {
+        if (typeof resolve !== 'function') return
+        try {
+            if (adapter.getUserProfile) {
+                await adapter.getUserProfile(uin, resolve)
+            } else {
+                await adapter.getFriend(uin, resolve)
+            }
+        } catch {
+            resolve(null)
+        }
+    })
     socket.on('getGroup', adapter.getGroup)
     socket.on('getMsgNewURL', async (id: string, resolve: (url: string) => void) => {
         if (typeof resolve !== 'function') return
@@ -343,4 +359,48 @@ export default (io: Server, socket: Socket, adapter: typeof oicqAdapter) => {
     socket.on('deleteLoginDevice', adapter.deleteLoginDevice)
     socket.on('getPrivateFileUrl', adapter.getPrivateFileUrl)
     socket.on('getNTPicURLbyFileid', adapter.getNTPicURLbyFileid)
+    socket.on('getSelfProfile', async (resolve?: (result: SelfProfileResponse) => void) => {
+        if (typeof resolve !== 'function') return
+        try {
+            if (!adapter.getSelfProfile) throw new Error('当前 Bridge 适配器不支持获取个人资料')
+            resolve(await adapter.getSelfProfile())
+        } catch (error) {
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
+        }
+    })
+    socket.on('setSelfNickname', async (nickname: string, resolve?: (result: SelfProfileActionResult) => void) => {
+        if (typeof resolve !== 'function') return
+        try {
+            if (!adapter.setSelfNickname) throw new Error('当前 Bridge 适配器不支持修改昵称')
+            resolve(await adapter.setSelfNickname(nickname))
+        } catch (error) {
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
+        }
+    })
+    socket.on('setSelfSignature', async (signature: string, resolve?: (result: SelfProfileActionResult) => void) => {
+        if (typeof resolve !== 'function') return
+        try {
+            if (!adapter.setSelfSignature) throw new Error('当前 Bridge 适配器不支持修改个性签名')
+            resolve(await adapter.setSelfSignature(signature))
+        } catch (error) {
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
+        }
+    })
+    socket.on('setSelfAvatar', async (fileHash: string, resolve?: (result: SelfProfileActionResult) => void) => {
+        const filePath = getUploadedFilePath(fileHash)
+        if (!filePath) {
+            resolve?.({ ok: false, error: '头像上传失败：找不到已上传的文件' })
+            return
+        }
+        try {
+            if (!adapter.setSelfAvatar) throw new Error('当前 Bridge 适配器不支持修改头像')
+            const buf = fs.readFileSync(filePath)
+            const result = await adapter.setSelfAvatar(buf)
+            resolve?.(result)
+        } catch (error) {
+            resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+        } finally {
+            deleteUploadedFile(fileHash)
+        }
+    })
 }

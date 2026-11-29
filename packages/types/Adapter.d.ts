@@ -4,7 +4,7 @@ import SendMessageParams from './SendMessageParams'
 import LoginForm from './LoginForm'
 import Message, { MessageReactionRequest } from './Message'
 import { FakeMessage, FileElem, FriendInfo, GroupInfo, MemberInfo } from 'oicq-icalingua-plus-plus'
-import Room from './Room'
+import Room, { RoomNotifyMode } from './Room'
 import IgnoreChatInfo from './IgnoreChatInfo'
 import SearchableGroup from './SearchableGroup'
 import RoamingStamp from './RoamingStamp'
@@ -13,6 +13,7 @@ import ChatGroup from './ChatGroup'
 import SpecialFeature from './SpecialFeature'
 import MessagePageOptions, { MessagePagination, MessageSearchPagination } from './MessagePage'
 import { FavoriteRequest, FavoriteResponse } from './Favorites'
+import { SelfProfileActionResult, SelfProfileResponse } from './SelfProfile'
 
 type CookiesDomain =
     | 'tenpay.com'
@@ -157,6 +158,12 @@ export default interface Adapter {
 
     setRoomPriority(roomId: number, priority: 1 | 2 | 3 | 4 | 5): any
 
+    setRoomNotifyMode?(roomId: number, notifyMode: RoomNotifyMode): any
+
+    syncNotificationSettings?(
+        resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void,
+    ): any
+
     setRoomAutoDownload(roomId: number, autoDownload: boolean): any
 
     setRoomAutoDownloadPath(roomId: number, downloadPath: string): any
@@ -229,4 +236,14 @@ export default interface Adapter {
     getPrivateFileUrl(fileId: string): Promise<string>
 
     getNTPicURLbyFileid(fileId: string, appid: string): Promise<string>
+
+    getSelfProfile?(): Promise<SelfProfileResponse>
+
+    getUserProfile?(uin: number, resolve: (profile: any) => any): any
+
+    setSelfNickname?(nickname: string): Promise<SelfProfileActionResult>
+
+    setSelfSignature?(signature: string): Promise<SelfProfileActionResult>
+
+    setSelfAvatar?(file: Buffer | string): Promise<SelfProfileActionResult>
 }
