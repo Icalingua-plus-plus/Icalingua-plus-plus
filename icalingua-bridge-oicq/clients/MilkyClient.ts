@@ -250,6 +250,10 @@ export default class MilkyClient extends EventEmitter<MilkyClientEvents> {
         return this._nickname
     }
 
+    setCachedNickname(nick: string) {
+        this._nickname = nick
+    }
+
     async connect(): Promise<void> {
         // 如果已有连接，先清理
         if (this.eventSource) {
@@ -433,6 +437,18 @@ export default class MilkyClient extends EventEmitter<MilkyClientEvents> {
         }>
     }
 
+    async setNickname(newNickname: string) {
+        return this.client.fetch('set_nickname' as any, { new_nickname: newNickname } as any)
+    }
+
+    async setBio(newBio: string) {
+        return this.client.fetch('set_bio' as any, { new_bio: newBio } as any)
+    }
+
+    async setAvatar(uri: string) {
+        return this.client.fetch('set_avatar' as any, { uri } as any)
+    }
+
     async sendPrivateMessage(userId: number, message: OutgoingSegment[]) {
         return this.client.fetch('send_private_message', { user_id: Math.abs(userId), message }) as Promise<{
             message_seq: number
@@ -502,6 +518,38 @@ export default class MilkyClient extends EventEmitter<MilkyClientEvents> {
             user_id: Math.abs(userId),
             card,
         })
+    }
+
+    async setGroupMemberAdmin(groupId: number, userId: number, isSet: boolean) {
+        return this.client.fetch(
+            'set_group_member_admin' as any,
+            {
+                group_id: Math.abs(groupId),
+                user_id: Math.abs(userId),
+                is_set: isSet,
+            } as any,
+        )
+    }
+
+    async setGroupMemberSpecialTitle(groupId: number, userId: number, specialTitle: string) {
+        return this.client.fetch(
+            'set_group_member_special_title' as any,
+            {
+                group_id: Math.abs(groupId),
+                user_id: Math.abs(userId),
+                special_title: specialTitle,
+            } as any,
+        )
+    }
+
+    async setGroupName(groupId: number, newGroupName: string) {
+        return this.client.fetch(
+            'set_group_name' as any,
+            {
+                group_id: Math.abs(groupId),
+                new_group_name: newGroupName,
+            } as any,
+        )
     }
 
     async setGroupMemberMute(groupId: number, userId: number, duration: number) {
@@ -736,6 +784,30 @@ export default class MilkyClient extends EventEmitter<MilkyClientEvents> {
             group_id: groupId,
             invitation_seq: invitationSeq,
         })
+    }
+
+    // ============ 群精华消息 API ============
+
+    async setGroupEssenceMessage(groupId: number, messageSeq: number, isSet: boolean) {
+        return this.client.fetch(
+            'set_group_essence_message' as any,
+            {
+                group_id: Math.abs(groupId),
+                message_seq: messageSeq,
+                is_set: isSet,
+            } as any,
+        )
+    }
+
+    async getGroupEssenceMessages(groupId: number, pageIndex = 0, pageSize = 20) {
+        return this.client.fetch(
+            'get_group_essence_messages' as any,
+            {
+                group_id: Math.abs(groupId),
+                page_index: pageIndex,
+                page_size: pageSize,
+            } as any,
+        )
     }
 
     // ============ 收藏表情 API ============

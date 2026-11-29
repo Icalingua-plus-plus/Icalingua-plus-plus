@@ -61,8 +61,9 @@ import upg22to23 from './SQLUpgradeScript/22to23'
 import upg23to24 from './SQLUpgradeScript/23to24'
 import upg24to25 from './SQLUpgradeScript/24to25'
 import upg25to26 from './SQLUpgradeScript/25to26'
+import upg26to27 from './SQLUpgradeScript/26to27'
 
-const dbVersionLatest = 26
+const dbVersionLatest = 27
 const messageJsonFields = ['file', 'files', 'replyMessage', 'at', 'mirai', 'button_rows', 'emoji_reactions'] as const
 
 const normalizeRoomId = (roomId: unknown): string => {
@@ -281,6 +282,8 @@ export default class SQLStorageProvider implements StorageProvider {
                     ...room,
                     roomId: Number(room.roomId),
                     utime: Number(room.utime),
+                    notifyMode:
+                        room.notifyMode !== null && room.notifyMode !== undefined ? Number(room.notifyMode) : undefined,
                     users: JSON.parse(room.users),
                     lastMessage: JSON.parse(room.lastMessage),
                     downloadPath: room.downloadPath ? room.downloadPath : '',
@@ -503,6 +506,9 @@ export default class SQLStorageProvider implements StorageProvider {
                 case 25:
                     report('升级数据库 v25 → v26')
                     await upg25to26(this.db)
+                case 26:
+                    report('升级数据库 v26 → v27')
+                    await upg26to27(this.db)
                 default:
                     break
             }
@@ -735,6 +741,7 @@ export default class SQLStorageProvider implements StorageProvider {
                     table.integer('index')
                     table.integer('unreadCount')
                     table.integer('priority')
+                    table.integer('notifyMode').nullable()
                     table.bigInteger('utime').index()
                     table.text('users')
                     table.text('lastMessage')
@@ -884,6 +891,7 @@ export default class SQLStorageProvider implements StorageProvider {
                     'index',
                     'unreadCount',
                     'priority',
+                    'notifyMode',
                     'utime',
                     'users',
                     'lastMessage',

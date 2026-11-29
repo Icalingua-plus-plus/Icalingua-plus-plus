@@ -4,7 +4,7 @@ import SendMessageParams from './SendMessageParams'
 import LoginForm from './LoginForm'
 import Message, { MessageReactionRequest } from './Message'
 import { FakeMessage, FileElem, FriendInfo, GroupInfo, MemberInfo } from 'oicq-icalingua-plus-plus'
-import Room from './Room'
+import Room, { RoomNotifyMode } from './Room'
 import IgnoreChatInfo from './IgnoreChatInfo'
 import SearchableGroup from './SearchableGroup'
 import RoamingStamp from './RoamingStamp'
@@ -13,6 +13,7 @@ import ChatGroup from './ChatGroup'
 import SpecialFeature from './SpecialFeature'
 import MessagePageOptions, { MessagePagination, MessageSearchPagination } from './MessagePage'
 import { FavoriteRequest, FavoriteResponse } from './Favorites'
+import { SelfProfileActionResult, SelfProfileResponse } from './SelfProfile'
 
 type CookiesDomain =
     | 'tenpay.com'
@@ -157,6 +158,10 @@ export default interface Adapter {
 
     setRoomPriority(roomId: number, priority: 1 | 2 | 3 | 4 | 5): any
 
+    setRoomNotifyMode?(roomId: number, notifyMode: RoomNotifyMode): any
+
+    syncNotificationSettings?(resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void): any
+
     setRoomAutoDownload(roomId: number, autoDownload: boolean): any
 
     setRoomAutoDownloadPath(roomId: number, downloadPath: string): any
@@ -199,11 +204,40 @@ export default interface Adapter {
 
     handleRequest(type: 'friend' | 'group', flag: string, accept?: boolean): any
 
-    setGroupKick(gin: number, uin: number): any
+    setGroupKick(gin: number, uin: number, rejectAddRequest?: boolean): any
 
-    setGroupLeave(gin: number): any
+    setGroupLeave(gin: number, isDismiss?: boolean): any
 
     setGroupBan(gin: number, uin: number, duration?: number): any
+
+    setGroupCard?(gin: number, uin: number, card: string): Promise<{ ok: boolean; error?: string }>
+
+    setGroupAdmin?(gin: number, uin: number, enable: boolean): Promise<{ ok: boolean; error?: string }>
+
+    setGroupSpecialTitle?(
+        gin: number,
+        uin: number,
+        title: string,
+        duration?: number,
+    ): Promise<{ ok: boolean; error?: string }>
+
+    setGroupName?(gin: number, name: string): Promise<{ ok: boolean; error?: string }>
+
+    setGroupEssence?(
+        gin: number,
+        messageId: string,
+        isSet: boolean,
+        msgSeq?: number,
+        msgRandom?: number,
+    ): Promise<{ ok: boolean; error?: string }>
+
+    getGroupEssenceMessages?(
+        gin: number,
+        pageIndex?: number,
+        pageSize?: number,
+    ): Promise<{ ok: boolean; messages?: any[]; isEnd?: boolean; error?: string }>
+
+    getGroupHonorInfo?(gin: number, type?: string): Promise<{ ok: boolean; data?: any; error?: string }>
 
     setGroupAnonymousBan(gin: number, flag: string, duration?: number): any
 
@@ -229,4 +263,14 @@ export default interface Adapter {
     getPrivateFileUrl(fileId: string): Promise<string>
 
     getNTPicURLbyFileid(fileId: string, appid: string): Promise<string>
+
+    getSelfProfile?(): Promise<SelfProfileResponse>
+
+    getUserProfile?(uin: number, resolve: (profile: any) => any): any
+
+    setSelfNickname?(nickname: string): Promise<SelfProfileActionResult>
+
+    setSelfSignature?(signature: string): Promise<SelfProfileActionResult>
+
+    setSelfAvatar?(file: Buffer | string): Promise<SelfProfileActionResult>
 }

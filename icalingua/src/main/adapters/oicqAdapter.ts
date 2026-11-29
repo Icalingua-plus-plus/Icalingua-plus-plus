@@ -1664,7 +1664,7 @@ const adapter: OicqAdapter = {
                     data: {
                         file: 'base64://' + rawB64,
                         type: sticker ? 'face' : 'image',
-                        url: img.url || img.b64,
+                        ...(img.url ? { url: img.url } : {}),
                     },
                 })
             } else if (img.url) {

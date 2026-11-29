@@ -192,8 +192,8 @@ const processMessage = async (
                     url = getImageUrlByMd5(md5)
                 }
                 if (typeof m.data.file === 'string' && !url) url = m.data.file
-                if (url && typeof url === 'string' && url.startsWith('base64://')) {
-                    const base64 = url.slice(9)
+                if (url && typeof url === 'string' && (url.startsWith('base64://') || /^data:[^;]*;base64,/i.test(url))) {
+                    const base64 = url.startsWith('base64://') ? url.slice(9) : url.slice(url.indexOf(',') + 1)
                     const md5 = require('crypto').createHash('md5').update(Buffer.from(base64, 'base64')).digest('hex')
                     url = getImageUrlByMd5(md5)
                 }
