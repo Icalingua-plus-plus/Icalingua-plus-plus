@@ -5,6 +5,7 @@ import WinSize from '@icalingua/types/WinSize'
 type AllConfig = {
     account: LoginForm
     priority: 1 | 2 | 3 | 4 | 5
+    notificationMode: 'priority' | 'qq'
     aria2: Aria2Config
     darkTaskIcon: 'auto' | 'true' | 'false'
     winSize: WinSize

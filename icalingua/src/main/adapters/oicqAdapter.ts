@@ -20,7 +20,7 @@ import LoginForm from '@icalingua/types/LoginForm'
 import Message, { MessageReactionRequest } from '@icalingua/types/Message'
 import MessagePageOptions, { MessagePagination, MessageSearchPagination } from '@icalingua/types/MessagePage'
 import RoamingStamp from '@icalingua/types/RoamingStamp'
-import Room from '@icalingua/types/Room'
+import Room, { RoomNotifyMode } from '@icalingua/types/Room'
 import SearchableFriend from '@icalingua/types/SearchableFriend'
 import SendMessageParams from '@icalingua/types/SendMessageParams'
 import StorageProvider from '@icalingua/types/StorageProvider'
@@ -58,6 +58,7 @@ import {
     GroupSettingEventData,
     GroupSignEventData,
     GroupTitleEventData,
+    jce,
     GroupTransferEventData,
     MemberBaseInfo,
     MemberDecreaseEventData,
@@ -121,6 +122,14 @@ import removeGroupNameEmotes from '../../utils/removeGroupNameEmotes'
 import { spacingNotification } from '../../utils/panguSpacing'
 import formatDuration from '../../utils/formatDuration'
 import md5 from 'md5'
+import {
+    getEffectiveNotificationMode,
+    normalizeRoomNotifyMode,
+    notifyModeToPriority,
+    priorityToNotifyMode,
+    shouldIncludeUnreadRoom,
+    shouldNotifyIncoming,
+} from '../../utils/notificationMode'
 
 let bot: Client
 let storage: StorageProvider
@@ -144,6 +153,70 @@ let isAutoFetching = false
 // 群成员信息缓存
 const MEMBER_CACHE_TTL = 5 * 60 * 1000 // 5分钟
 const memberInfoCache = new Map<string, { info: MemberInfo; timestamp: number }>()
+const groupMsgMaskCache = new Map<number, RoomNotifyMode>()
+
+const fetchQQGroupMsgMasks = async (): Promise<Map<number, RoomNotifyMode>> => {
+    if (!bot || !bot.isOnline()) return new Map()
+    const masks = new Map<number, RoomNotifyMode>()
+    let cookie: Buffer | null = null
+    const maxPages = 20
+    for (let page = 0; page < maxPages; page++) {
+        const GetTroopListReqV2Simplify = jce.encodeStruct([bot.uin, 0, cookie, [], 1, 8, 0, 1, 1], undefined)
+        const extra = {
+            req_id: ((bot as any).seq_id || 0) + 1,
+            service: 'mqq.IMService.FriendListServiceServantObj',
+            method: 'GetTroopListReqV2Simplify',
+        }
+        const body = jce.encodeWrapper({ GetTroopListReqV2Simplify }, extra as any)
+        const blob = await bot.sendUni('friendlist.GetTroopListReqV2', body, 10)
+        const nested = jce.decode(blob)
+        const list = Array.isArray(nested?.[5]) ? nested[5] : []
+        for (const v of list) {
+            const groupId = Number(v?.[1])
+            const rawMask = Number(v?.[30])
+            if (!Number.isFinite(groupId) || groupId <= 0) continue
+            const mode = normalizeRoomNotifyMode(rawMask, true)
+            if (mode !== undefined) {
+                masks.set(groupId, mode)
+                groupMsgMaskCache.set(groupId, mode)
+            }
+        }
+        const nextCookie = nested?.[6]
+        if (!Buffer.isBuffer(nextCookie) || nextCookie.length === 0) break
+        cookie = nextCookie
+    }
+    return masks
+}
+
+const syncQQNotificationSettings = async (): Promise<{ ok: boolean; syncedGroups: number; error?: string }> => {
+    if (!bot || !bot.isOnline() || !storage) {
+        return { ok: false, syncedGroups: 0, error: '当前未登录或存储未就绪' }
+    }
+    try {
+        const masks = await fetchQQGroupMsgMasks()
+        const rooms = await storage.getAllRooms()
+        let syncedGroups = 0
+        for (const room of rooms) {
+            if (room.roomId >= 0) continue
+            const groupId = -room.roomId
+            const mask = masks.get(groupId)
+            if (mask !== undefined && room.notifyMode !== mask) {
+                await storage.updateRoom(room.roomId, {
+                    notifyMode: mask,
+                    priority: notifyModeToPriority(mask, true),
+                })
+                syncedGroups++
+            }
+        }
+        if (syncedGroups > 0) {
+            await ui.loadAllRooms(() => storage.getAllRooms())
+        }
+        return { ok: true, syncedGroups }
+    } catch (error) {
+        console.error('同步 QQ 通知设置失败:', error)
+        return { ok: false, syncedGroups: 0, error: error instanceof Error ? error.message : String(error) }
+    }
+}
 
 //region event handlers
 const eventHandlers = {
@@ -243,12 +316,17 @@ const eventHandlers = {
             room.priority = groupId ? 2 : 4
         }
 
+        const cfg = getConfig()
+        const mode = getEffectiveNotificationMode(cfg.notificationMode, true)
         if (
             !isAppLocked() &&
             (!getMainWindow().isFocused() || !getMainWindow().isVisible() || roomId !== ui.getSelectedRoomId()) &&
-            (room.priority >= getConfig().priority || at === true || (at && !getConfig().disableAtAll)) &&
+            shouldNotifyIncoming(
+                { roomId, priority: room.priority, notifyMode: room.notifyMode, at },
+                { mode, globalPriority: cfg.priority, disableAtAll: cfg.disableAtAll },
+            ) &&
             !isSelfMsg &&
-            !getConfig().disableNotification
+            !cfg.disableNotification
         ) {
             const notifRoomName =
                 room.roomId < 0 && getConfig().removeGroupNameEmotes
@@ -1416,7 +1494,16 @@ const adapter: OicqAdapter = {
     },
     async getUnreadRooms(): Promise<Room[]> {
         const rooms = await storage.getAllRooms()
-        return rooms.filter((e) => e.unreadCount && e.priority >= getConfig().priority)
+        const cfg = getConfig()
+        const mode = getEffectiveNotificationMode(cfg.notificationMode, true)
+        return rooms.filter((e) =>
+            shouldIncludeUnreadRoom(e, {
+                mode,
+                globalPriority: cfg.priority,
+                countAtAll: !cfg.disableAtAll,
+                includeAtInPriority: false,
+            }),
+        )
     },
     setGroupKick(gin: number, uin: number): any {
         bot.setGroupKick(gin, uin)
@@ -2267,8 +2354,19 @@ const adapter: OicqAdapter = {
         }
         return meta
     },
-    getUnreadCount: async () => await storage.getUnreadCount(getConfig().priority),
-    getFirstUnreadRoom: async () => await storage.getFirstUnreadRoom(getConfig().priority),
+    getUnreadCount: async () => {
+        const cfg = getConfig()
+        const mode = getEffectiveNotificationMode(cfg.notificationMode, true)
+        if (mode === 'priority') return await storage.getUnreadCount(cfg.priority)
+        return (await adapter.getUnreadRooms()).length
+    },
+    getFirstUnreadRoom: async () => {
+        const cfg = getConfig()
+        const mode = getEffectiveNotificationMode(cfg.notificationMode, true)
+        if (mode === 'priority') return await storage.getFirstUnreadRoom(cfg.priority)
+        const unread = await adapter.getUnreadRooms()
+        return unread.reduce<Room>((latest, room) => (!latest || room.utime > latest.utime ? room : latest), null)
+    },
     getSelectedRoom: async () => await storage.getRoom(ui.getSelectedRoomId()),
     getRoom: (roomId: number) => storage.getRoom(roomId),
     getAccount: () => getConfig().account,
@@ -2310,8 +2408,31 @@ const adapter: OicqAdapter = {
         await storage.updateRoom(roomId, { unreadCount, at: false, atMessageId: null })
     },
     async setRoomPriority(roomId: number, priority: 1 | 2 | 3 | 4 | 5) {
-        await storage.updateRoom(roomId, { priority })
+        const room = await storage.getRoom(roomId)
+        const notifyMode = priorityToNotifyMode(priority, room?.notifyMode)
+        if (roomId < 0) {
+            groupMsgMaskCache.set(-roomId, notifyMode)
+        }
+        await storage.updateRoom(roomId, { priority, notifyMode })
         await ui.loadAllRooms(() => storage.getAllRooms())
+    },
+    canUseNotifyMode: () => true,
+    canSyncNotificationSettings: () => true,
+    async setRoomNotifyMode(roomId: number, notifyMode: RoomNotifyMode) {
+        const isGroup = roomId < 0
+        const normalized = normalizeRoomNotifyMode(notifyMode, isGroup)
+        if (normalized === undefined) return
+        if (isGroup) {
+            groupMsgMaskCache.set(-roomId, normalized)
+        }
+        const priority = notifyModeToPriority(normalized, isGroup)
+        await storage.updateRoom(roomId, { notifyMode: normalized, priority })
+        await ui.loadAllRooms(() => storage.getAllRooms())
+    },
+    async syncNotificationSettings(resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void) {
+        const result = await syncQQNotificationSettings()
+        resolve?.(result)
+        return result
     },
     async setRoomAutoDownload(roomId: number, autoDownload: boolean) {
         await storage.updateRoom(roomId, { autoDownload })

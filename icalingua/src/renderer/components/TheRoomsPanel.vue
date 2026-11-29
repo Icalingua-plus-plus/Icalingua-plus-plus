@@ -82,6 +82,7 @@
                             :room="room"
                             :selected="room.roomId === selected.roomId"
                             :priority="priority"
+                            :notificationMode="notificationMode"
                             :removeEmotes="room.roomId < 0 && removeGroupNameEmotes"
                             :usePanguJs="usePanguJs"
                             @click="
@@ -161,7 +162,7 @@ export default {
                     (e) => PinyinMatch.match(e.roomName, this.input) || String(e.roomId).includes(this.input),
                 )
             tmpr = tmpr.sort((a, b) => b.index - a.index)
-            if (this.sortRoomsByPriority) {
+            if (this.sortRoomsByPriority && this.notificationMode === 'priority') {
                 tmpr = [
                     ...tmpr.filter((e) => e.index),
                     ...tmpr.filter((e) => !e.index && e.priority === 5),
@@ -178,6 +179,10 @@ export default {
         rooms: Array,
         selected: Object,
         priority: Number,
+        notificationMode: {
+            type: String,
+            default: 'priority',
+        },
         account: Number,
         username: String,
         allRooms: Array,

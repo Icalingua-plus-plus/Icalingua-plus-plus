@@ -2,6 +2,7 @@ import { registerMarketEmoticonIpc } from './marketEmoticons'
 import { registerFavoriteMediaIpc } from './favoriteMedia'
 import { registerFlashTransferIpc } from './flashTransfer'
 import Adapter, { CookiesDomain } from '@icalingua/types/Adapter'
+import type { RoomNotifyMode } from '@icalingua/types/Room'
 import AtCacheItem from '@icalingua/types/AtCacheElem'
 import Cookies from '@icalingua/types/cookies'
 import GroupOfFriend from '@icalingua/types/GroupOfFriend'
@@ -120,6 +121,30 @@ export const syncStickersNow = async () => {
         return { ok: false, error: '当前适配器不支持 Bridge 表情包同步' }
     }
     return await adapter.syncStickersNow()
+}
+
+export const canUseNotifyMode = () => adapter?.canUseNotifyMode?.() === true
+
+export const canSyncNotificationSettings = () => adapter?.canSyncNotificationSettings?.() === true
+
+export const setRoomNotifyMode = (roomId: number, notifyMode: RoomNotifyMode) =>
+    adapter?.setRoomNotifyMode?.(roomId, notifyMode)
+
+export const syncNotificationSettings = async (): Promise<{ ok: boolean; syncedGroups: number; error?: string }> => {
+    if (!adapter?.syncNotificationSettings) {
+        return { ok: false, syncedGroups: 0, error: '当前适配器不支持同步 QQ 通知设置' }
+    }
+    return await adapter.syncNotificationSettings()
+}
+
+export const triggerSyncNotificationSettings = async () => {
+    const res = await syncNotificationSettings()
+    if (res?.ok) {
+        ui.message(`已同步 QQ 通知设置（更新 ${res.syncedGroups ?? 0} 个群聊）`)
+    } else {
+        ui.notifyError(res?.error || '同步 QQ 通知设置失败')
+    }
+    return res
 }
 
 export const fetchLatestHistory = (roomId: number) => {

@@ -1,9 +1,17 @@
 import type Room from '@icalingua/types/Room'
+import { type NotificationMode, shouldIncludeUnreadRoom } from '../../utils/notificationMode'
 
-type ChatGroupUnreadRoom = Pick<Room, 'unreadCount' | 'priority' | 'at'>
+type ChatGroupUnreadRoom = Pick<Room, 'roomId' | 'unreadCount' | 'priority' | 'notifyMode' | 'at'>
 
 export const shouldCountChatGroupUnread = (
     room: ChatGroupUnreadRoom,
     priority: Room['priority'],
     countAtAll: boolean,
-) => room.unreadCount > 0 && (room.priority >= priority || room.at === true || (room.at === 'all' && countAtAll))
+    notificationMode: NotificationMode = 'priority',
+) =>
+    shouldIncludeUnreadRoom(room, {
+        mode: notificationMode,
+        globalPriority: priority,
+        countAtAll,
+        includeAtInPriority: true,
+    })

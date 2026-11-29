@@ -162,6 +162,12 @@ export default interface Adapter {
 
     syncNotificationSettings?(resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void): any
 
+    supportsNotificationSync?: boolean
+
+    canUseNotifyMode?(): boolean
+
+    canSyncNotificationSettings?(): boolean
+
     setRoomAutoDownload(roomId: number, autoDownload: boolean): any
 
     setRoomAutoDownloadPath(roomId: number, downloadPath: string): any

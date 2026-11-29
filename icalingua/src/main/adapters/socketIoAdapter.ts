@@ -15,7 +15,7 @@ import Message, { MessageReactionRequest } from '@icalingua/types/Message'
 import MessagePageOptions, { MessagePagination, MessageSearchPagination } from '@icalingua/types/MessagePage'
 import OnlineData from '@icalingua/types/OnlineData'
 import RoamingStamp from '@icalingua/types/RoamingStamp'
-import Room from '@icalingua/types/Room'
+import Room, { RoomNotifyMode } from '@icalingua/types/Room'
 import SearchableFriend from '@icalingua/types/SearchableFriend'
 import SendMessageParams from '@icalingua/types/SendMessageParams'
 import type { StickerSearchPage } from '@icalingua/types/StickerSearch'
@@ -47,7 +47,15 @@ import { getConfig } from '../utils/configManager'
 import errorHandler from '../utils/errorHandler'
 import getBuildInfo from '../utils/getBuildInfo'
 import isInlineReplySupported from '../utils/isInlineReplySupported'
-import { createTray, updateTrayIcon } from '../utils/trayManager'
+import { createTray, updateTrayIcon, updateTrayMenu } from '../utils/trayManager'
+import {
+    getEffectiveNotificationMode,
+    normalizeRoomNotifyMode,
+    notifyModeToPriority,
+    priorityToNotifyMode,
+    shouldIncludeUnreadRoom,
+    shouldNotifyIncoming,
+} from '../../utils/notificationMode'
 import ui from '../utils/ui'
 import { checkUpdate, getCachedUpdate } from '../utils/updateChecker'
 import {
@@ -95,6 +103,8 @@ let remoteMessageSearchIndexReady = false
 let remoteSupportsSearchCursor = false
 let remoteSupportsHistoryCursor = false
 let remoteSupportsStickerSync = false
+let remoteSupportsNotifyMode = false
+let remoteSupportsNotificationSync = false
 let stickerSyncController: StickerSyncController | null = null
 const FETCH_MESSAGES_BY_SENDER_TIMEOUT = 30_000
 const readRoomState = { unreadCount: 0, at: false, atMessageId: null }
@@ -367,21 +377,27 @@ const attachSocketEvents = () => {
         'notify',
         async (data: {
             priority: 1 | 2 | 3 | 4 | 5
+            notifyMode?: RoomNotifyMode
             roomId: number
             at: string | boolean
             data: { title: string; body: string; hasReply: boolean; replyPlaceholder: string }
             isSelfMsg: boolean
             image?: string
         }) => {
+            const cfg = getConfig()
+            const mode = getEffectiveNotificationMode(cfg.notificationMode, remoteSupportsNotifyMode)
             if (
                 !isAppLocked() &&
                 (!getMainWindow().isFocused() ||
                     !getMainWindow().isVisible() ||
                     data.roomId !== ui.getSelectedRoomId() ||
                     isSteamVrRunning) &&
-                (data.priority >= getConfig().priority || data.at === true || (data.at && !getConfig().disableAtAll)) &&
+                shouldNotifyIncoming(
+                    { roomId: data.roomId, priority: data.priority, notifyMode: data.notifyMode, at: data.at },
+                    { mode, globalPriority: cfg.priority, disableAtAll: cfg.disableAtAll },
+                ) &&
                 !data.isSelfMsg &&
-                !getConfig().disableNotification
+                !cfg.disableNotification
             ) {
                 if (data.data.body === '[窗口抖动]') {
                     tryToShowAllWindows()
@@ -704,8 +720,16 @@ const adapter: Adapter = {
         return new Promise((resolve) => socket.emit('requestGfsToken', gin, resolve))
     },
     async getUnreadRooms(): Promise<Room[]> {
-        const { priority } = getConfig()
-        return rooms.filter((room) => room.unreadCount > 0 && room.priority >= priority)
+        const cfg = getConfig()
+        const mode = getEffectiveNotificationMode(cfg.notificationMode, remoteSupportsNotifyMode)
+        return rooms.filter((room) =>
+            shouldIncludeUnreadRoom(room, {
+                mode,
+                globalPriority: cfg.priority,
+                countAtAll: !cfg.disableAtAll,
+                includeAtInPriority: false,
+            }),
+        )
     },
     setGroupKick(gin: number, uin: number): any {
         socket.emit('setGroupKick', gin, uin)
@@ -914,11 +938,26 @@ const adapter: Adapter = {
             })
             socket.on(
                 'authSucceed',
-                (capabilities?: { searchCursor?: boolean; historyCursor?: boolean; stickerSync?: boolean }) => {
+                (capabilities?: {
+                    searchCursor?: boolean
+                    historyCursor?: boolean
+                    stickerSync?: boolean
+                    notifyMode?: boolean
+                    syncNotificationSettings?: boolean
+                }) => {
                     remoteSupportsSearchCursor = capabilities?.searchCursor === true
                     remoteSupportsHistoryCursor = capabilities?.historyCursor === true
                     remoteSupportsStickerSync = capabilities?.stickerSync === true
+                    remoteSupportsNotifyMode = capabilities?.notifyMode === true
+                    remoteSupportsNotificationSync = capabilities?.syncNotificationSettings === true
                     syncStickerControllerConfig()
+                    ui.updateNotificationCapabilities({
+                        supportsNotifyMode: remoteSupportsNotifyMode,
+                        supportsNotificationSync: remoteSupportsNotificationSync,
+                    })
+                    void updateAppMenu()
+                    void updateTrayMenu()
+                    void updateTrayIcon()
                 },
             )
             socket.once('authSucceed', () => {
@@ -943,7 +982,16 @@ const adapter: Adapter = {
                 remoteSupportsSearchCursor = false
                 remoteSupportsHistoryCursor = false
                 remoteSupportsStickerSync = false
+                remoteSupportsNotifyMode = false
+                remoteSupportsNotificationSync = false
                 syncStickerControllerConfig()
+                ui.updateNotificationCapabilities({
+                    supportsNotifyMode: false,
+                    supportsNotificationSync: false,
+                })
+                void updateAppMenu()
+                void updateTrayMenu()
+                void updateTrayIcon()
                 if (versionPromptActive) authFailedDuringVersionPrompt = true
             })
         }
@@ -1237,7 +1285,41 @@ const adapter: Adapter = {
     },
     setRoomPriority(roomId: number, priority: 1 | 2 | 3 | 4 | 5) {
         socket.emit('setRoomPriority', roomId, priority)
-        queueLocalStorageWrite((storage) => storage.updateRoom(roomId, { priority }))
+        const existing = rooms.find((entry) => entry.roomId === roomId)
+        const notifyMode = priorityToNotifyMode(priority, existing?.notifyMode)
+        queueLocalStorageWrite((storage) => storage.updateRoom(roomId, { priority, notifyMode }))
+    },
+    canUseNotifyMode: () => !!socket?.connected && remoteSupportsNotifyMode,
+    canSyncNotificationSettings: () => !!socket?.connected && remoteSupportsNotificationSync,
+    setRoomNotifyMode(roomId: number, notifyMode: RoomNotifyMode) {
+        const isGroup = roomId < 0
+        const normalized = normalizeRoomNotifyMode(notifyMode, isGroup)
+        if (normalized === undefined) return
+        socket.emit('setRoomNotifyMode', roomId, normalized)
+        const priority = notifyModeToPriority(normalized, isGroup)
+        queueLocalStorageWrite((storage) => storage.updateRoom(roomId, { notifyMode: normalized, priority }))
+    },
+    syncNotificationSettings(): Promise<{ ok: boolean; syncedGroups: number; error?: string }> {
+        if (!socket?.connected) {
+            return Promise.resolve({ ok: false, syncedGroups: 0, error: 'Bridge 未连接，请连接后重试' })
+        }
+        if (!remoteSupportsNotificationSync) {
+            return Promise.resolve({ ok: false, syncedGroups: 0, error: '当前协议适配器不支持同步 QQ 通知设置' })
+        }
+        return new Promise((resolve) => {
+            let settled = false
+            const timer = setTimeout(() => {
+                if (settled) return
+                settled = true
+                resolve({ ok: false, syncedGroups: 0, error: '同步 QQ 通知设置超时，请重试' })
+            }, 30_000)
+            socket.emit('syncNotificationSettings', (res?: { ok: boolean; syncedGroups: number; error?: string }) => {
+                if (settled) return
+                settled = true
+                clearTimeout(timer)
+                resolve(res || { ok: false, syncedGroups: 0, error: '服务端未返回有效结果' })
+            })
+        })
     },
     sliderLogin(ticket: string): void {
         socket.emit('login-slider-ticket', ticket)

@@ -91,6 +91,7 @@ const defaultConfig: AllConfig = {
     server: '',
     account: emptyLoginForm,
     priority: 3,
+    notificationMode: 'priority',
     aria2: defaultAria2Config,
     darkTaskIcon: 'auto',
     winSize: defaultWinSize,

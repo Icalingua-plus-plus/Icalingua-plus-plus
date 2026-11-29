@@ -482,5 +482,15 @@ const ipc = {
     }> {
         return await ipcRenderer.invoke('syncStickersNow')
     },
+    async getNotificationStatus(): Promise<{
+        supportsNotifyMode: boolean
+        supportsNotificationSync: boolean
+        effectiveMode: 'priority' | 'qq'
+    }> {
+        return await ipcRenderer.invoke('getNotificationStatus')
+    },
+    async syncNotificationSettings(): Promise<{ ok: boolean; syncedGroups: number; error?: string }> {
+        return await ipcRenderer.invoke('syncNotificationSettings')
+    },
 }
 export default ipc

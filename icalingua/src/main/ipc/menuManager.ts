@@ -69,12 +69,24 @@ import {
     setOnlineStatus as setStatus,
     setRoomAutoDownload,
     setRoomAutoDownloadPath,
+    setRoomNotifyMode,
     setRoomPriority,
     sendPacket,
     sendGroupSign,
     getDisabledFeatures,
+    canUseNotifyMode,
+    canSyncNotificationSettings,
+    triggerSyncNotificationSettings,
     sendGroupPoke,
 } from './botAndStorage'
+import {
+    getEffectiveNotificationMode,
+    inferRoomNotifyMode,
+    NOTIFY_MODE_BLOCK,
+    NOTIFY_MODE_GROUP_ASSISTANT,
+    NOTIFY_MODE_NOTIFY,
+    NOTIFY_MODE_RECEIVE_NO_NOTIFY,
+} from '../../utils/notificationMode'
 import { download, downloadFileByMessageData, downloadImage, getImageExt } from './downloadManager'
 import openImage from './openImage'
 import { updateTrayIcon, updateTrayMenu } from '../utils/trayManager'
@@ -271,6 +283,20 @@ const createSenderMessageSearchMenu = (senderId: number, senderName: string, roo
 const buildRoomMenu = async (room: Room, parentWindow: BrowserWindow = getMainWindow()): Promise<Menu> => {
     const pinTitle = room.index ? '解除置顶' : '置顶'
     const updateRoomPriority = (lev: 1 | 2 | 3 | 4 | 5) => setRoomPriority(room.roomId, lev)
+    const notificationMode = getEffectiveNotificationMode(getConfig().notificationMode, canUseNotifyMode())
+    const currentNotifyMode = inferRoomNotifyMode(room)
+    const notifyModeOptions =
+        room.roomId < 0
+            ? [
+                  { label: '允许消息提醒', mode: NOTIFY_MODE_NOTIFY },
+                  { label: '接收消息但不提醒', mode: NOTIFY_MODE_RECEIVE_NO_NOTIFY },
+                  { label: '收进群助手且不提醒', mode: NOTIFY_MODE_GROUP_ASSISTANT },
+                  { label: '屏蔽群消息', mode: NOTIFY_MODE_BLOCK },
+              ]
+            : [
+                  { label: '允许消息提醒', mode: NOTIFY_MODE_NOTIFY },
+                  { label: '接收消息但不提醒', mode: NOTIFY_MODE_RECEIVE_NO_NOTIFY },
+              ]
     const avatarType = room.roomId < 0 ? '群头像' : '头像'
     const menu = Menu.buildFromTemplate([
         {
@@ -294,41 +320,55 @@ const buildRoomMenu = async (room: Room, parentWindow: BrowserWindow = getMainWi
             },
         },
         { type: 'separator' },
-        {
-            label: '优先级',
-            submenu: [
-                {
-                    type: 'radio',
-                    label: '1',
-                    checked: room.priority === 1,
-                    click: () => updateRoomPriority(1),
-                },
-                {
-                    type: 'radio',
-                    label: '2',
-                    checked: room.priority === 2,
-                    click: () => updateRoomPriority(2),
-                },
-                {
-                    type: 'radio',
-                    label: '3',
-                    checked: room.priority === 3,
-                    click: () => updateRoomPriority(3),
-                },
-                {
-                    type: 'radio',
-                    label: '4',
-                    checked: room.priority === 4,
-                    click: () => updateRoomPriority(4),
-                },
-                {
-                    type: 'radio',
-                    label: '5',
-                    checked: room.priority === 5,
-                    click: () => updateRoomPriority(5),
-                },
-            ],
-        },
+        ...(notificationMode === 'qq'
+            ? [
+                  {
+                      label: '消息通知',
+                      submenu: notifyModeOptions.map((option) => ({
+                          type: 'radio' as const,
+                          label: option.label,
+                          checked: currentNotifyMode === option.mode,
+                          click: () => setRoomNotifyMode(room.roomId, option.mode),
+                      })),
+                  },
+              ]
+            : [
+                  {
+                      label: '优先级',
+                      submenu: [
+                          {
+                              type: 'radio' as const,
+                              label: '1',
+                              checked: room.priority === 1,
+                              click: () => updateRoomPriority(1),
+                          },
+                          {
+                              type: 'radio' as const,
+                              label: '2',
+                              checked: room.priority === 2,
+                              click: () => updateRoomPriority(2),
+                          },
+                          {
+                              type: 'radio' as const,
+                              label: '3',
+                              checked: room.priority === 3,
+                              click: () => updateRoomPriority(3),
+                          },
+                          {
+                              type: 'radio' as const,
+                              label: '4',
+                              checked: room.priority === 4,
+                              click: () => updateRoomPriority(4),
+                          },
+                          {
+                              type: 'radio' as const,
+                              label: '5',
+                              checked: room.priority === 5,
+                              click: () => updateRoomPriority(5),
+                          },
+                      ],
+                  },
+              ]),
         {
             label: pinTitle,
             click: () => pinRoom(room.roomId, !room.index),
@@ -1022,58 +1062,63 @@ const buildRoomMenu = async (room: Room, parentWindow: BrowserWindow = getMainWi
     return menu
 }
 
-const buildSettingsMenu = async () => [
-    new MenuItem({
-        label: '在线状态',
-        visible: !(await getDisabledFeatures()).includes('OnlineStatus'),
-        submenu: [
-            {
-                type: 'radio' as const,
-                label: '在线',
-                checked: getConfig().account.onlineStatus === OnlineStatusType.Online,
-                click: () => setOnlineStatus(OnlineStatusType.Online),
-            },
-            {
-                type: 'radio' as const,
-                label: '离开',
-                checked: getConfig().account.onlineStatus === OnlineStatusType.Afk,
-                click: () => setOnlineStatus(OnlineStatusType.Afk),
-            },
-            {
-                type: 'radio' as const,
-                label: '隐身',
-                checked: getConfig().account.onlineStatus === OnlineStatusType.Hide,
-                click: () => setOnlineStatus(OnlineStatusType.Hide),
-            },
-            {
-                type: 'radio' as const,
-                label: '忙碌',
-                checked: getConfig().account.onlineStatus === OnlineStatusType.Busy,
-                click: () => setOnlineStatus(OnlineStatusType.Busy),
-            },
-            {
-                type: 'radio' as const,
-                label: 'Q我吧',
-                checked: getConfig().account.onlineStatus === OnlineStatusType.Qme,
-                click: () => setOnlineStatus(OnlineStatusType.Qme),
-            },
-            {
-                type: 'radio' as const,
-                label: '请勿打扰',
-                checked: getConfig().account.onlineStatus === OnlineStatusType.DontDisturb,
-                click: () => setOnlineStatus(OnlineStatusType.DontDisturb),
-            },
-        ],
-    }),
-    new MenuItem({ type: 'separator' }),
-    new MenuItem({
-        label: '设置中心',
-        accelerator: 'CommandOrControl+,',
-        click: showSettingsWindow,
-    }),
-]
+const buildSettingsMenu = async () => {
+    const showOnlineStatus = !(await getDisabledFeatures()).includes('OnlineStatus')
+    return [
+        new MenuItem({
+            label: '在线状态',
+            visible: showOnlineStatus,
+            submenu: [
+                {
+                    type: 'radio' as const,
+                    label: '在线',
+                    checked: getConfig().account.onlineStatus === OnlineStatusType.Online,
+                    click: () => setOnlineStatus(OnlineStatusType.Online),
+                },
+                {
+                    type: 'radio' as const,
+                    label: '离开',
+                    checked: getConfig().account.onlineStatus === OnlineStatusType.Afk,
+                    click: () => setOnlineStatus(OnlineStatusType.Afk),
+                },
+                {
+                    type: 'radio' as const,
+                    label: '隐身',
+                    checked: getConfig().account.onlineStatus === OnlineStatusType.Hide,
+                    click: () => setOnlineStatus(OnlineStatusType.Hide),
+                },
+                {
+                    type: 'radio' as const,
+                    label: '忙碌',
+                    checked: getConfig().account.onlineStatus === OnlineStatusType.Busy,
+                    click: () => setOnlineStatus(OnlineStatusType.Busy),
+                },
+                {
+                    type: 'radio' as const,
+                    label: 'Q我吧',
+                    checked: getConfig().account.onlineStatus === OnlineStatusType.Qme,
+                    click: () => setOnlineStatus(OnlineStatusType.Qme),
+                },
+                {
+                    type: 'radio' as const,
+                    label: '请勿打扰',
+                    checked: getConfig().account.onlineStatus === OnlineStatusType.DontDisturb,
+                    click: () => setOnlineStatus(OnlineStatusType.DontDisturb),
+                },
+            ],
+        }),
+        ...(showOnlineStatus ? [new MenuItem({ type: 'separator' })] : []),
+        new MenuItem({
+            label: '设置中心',
+            accelerator: 'CommandOrControl+,',
+            click: showSettingsWindow,
+        }),
+    ]
+}
 
 export const updateAppMenu = async () => {
+    const notificationMode = getEffectiveNotificationMode(getConfig().notificationMode, canUseNotifyMode())
+    const showSyncNotification = notificationMode === 'qq' && canSyncNotificationSettings()
     let globalMenu = {
         // 应用菜单
         app: [
@@ -1287,6 +1332,7 @@ export const updateAppMenu = async () => {
             submenu: [
                 {
                     label: '通知优先级',
+                    visible: notificationMode === 'priority',
                     submenu: [
                         ...([1, 2, 3, 4, 5] as const).map((e) => ({
                             type: 'radio' as const,
@@ -1302,6 +1348,13 @@ export const updateAppMenu = async () => {
                             click: () => openImage(path.join(getStaticPath(), 'notification.webp')),
                         },
                     ],
+                },
+                {
+                    label: '同步 QQ 通知设置',
+                    visible: showSyncNotification,
+                    click: () => {
+                        void triggerSyncNotificationSettings()
+                    },
                 },
                 {
                     type: 'checkbox',

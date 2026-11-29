@@ -2,7 +2,15 @@ import Room from '@icalingua/types/Room'
 import { app, Menu, MenuItem, nativeImage, nativeTheme, Tray } from 'electron'
 import path from 'path'
 import getStaticPath from '../../utils/getStaticPath'
-import { clearRoomUnread, getNickname, getUin } from '../ipc/botAndStorage'
+import {
+    canSyncNotificationSettings,
+    canUseNotifyMode,
+    clearRoomUnread,
+    getNickname,
+    getUin,
+    triggerSyncNotificationSettings,
+} from '../ipc/botAndStorage'
+import { getEffectiveNotificationMode } from '../../utils/notificationMode'
 import { getConfig, saveConfigFile } from './configManager'
 import exit from './exit'
 import setPriority from './setPriority'
@@ -32,16 +40,23 @@ let newmsgIcon = nativeImage.createFromPath(path.join(getStaticPath(), 'newmsg.p
 let darkIcon = nativeImage.createFromPath(path.join(getStaticPath(), 'dark.png'))
 let lightIcon = nativeImage.createFromPath(path.join(getStaticPath(), '256x256.png'))
 
+const getTrayNotificationTooltipLine = () => {
+    const mode = getEffectiveNotificationMode(getConfig().notificationMode, canUseNotifyMode())
+    return mode === 'qq' ? '通知模式: QQ 原生通知' : `通知优先级: ${getConfig().priority.toString()}`
+}
+
 export const createTray = () => {
     if (getConfig().hideTray) return
     tray = new Tray(path.join(getStaticPath(), 'trayTemplate.png'))
-    tray.setToolTip(`Icalingua++: ${getNickname()} (${getUin()})\n通知优先级: ${getConfig().priority.toString()}`)
+    tray.setToolTip(`Icalingua++: ${getNickname()} (${getUin()})\n${getTrayNotificationTooltipLine()}`)
     tray.on('click', () => tryToShowMainWindow())
     return updateTrayIcon(true)
 }
 
 const updateTrayContextMenu = (unreadRooms: Room[]) => {
-    tray.setToolTip(`Icalingua++: ${getNickname()} (${getUin()})\n通知优先级: ${getConfig().priority.toString()}`)
+    const notificationMode = getEffectiveNotificationMode(getConfig().notificationMode, canUseNotifyMode())
+    const showSyncNotification = notificationMode === 'qq' && canSyncNotificationSettings()
+    tray.setToolTip(`Icalingua++: ${getNickname()} (${getUin()})\n${getTrayNotificationTooltipLine()}`)
     const menu = Menu.buildFromTemplate([
         {
             label: `${getNickname()} (${getUin()})`,
@@ -113,6 +128,7 @@ const updateTrayContextMenu = (unreadRooms: Room[]) => {
             submenu: [
                 {
                     label: '通知优先级',
+                    visible: notificationMode === 'priority',
                     submenu: [
                         ...([1, 2, 3, 4, 5] as const).map((e) => ({
                             type: 'radio' as const,
@@ -128,6 +144,13 @@ const updateTrayContextMenu = (unreadRooms: Room[]) => {
                             click: () => openImage(path.join(getStaticPath(), 'notification.webp')),
                         },
                     ],
+                },
+                {
+                    label: '同步 QQ 通知设置',
+                    visible: showSyncNotification,
+                    click: () => {
+                        void triggerSyncNotificationSettings()
+                    },
                 },
                 {
                     type: 'checkbox',

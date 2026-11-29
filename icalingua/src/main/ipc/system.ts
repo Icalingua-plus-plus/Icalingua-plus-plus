@@ -25,7 +25,17 @@ import { showMakeForwardDebugWindow, updateAppMenu } from './menuManager'
 import { getDefaultDownloadPath } from './downloadManager'
 import openImage from './openImage'
 import { openVideo } from '../utils/videoWindows'
-import { canSyncStickers, getMsgNewURL, setBridgeStickerSyncEnabled, syncStickersNow } from './botAndStorage'
+import {
+    canSyncNotificationSettings,
+    canSyncStickers,
+    canUseNotifyMode,
+    getMsgNewURL,
+    setBridgeStickerSyncEnabled,
+    syncNotificationSettings,
+    syncStickersNow,
+} from './botAndStorage'
+import { refreshNoctalia } from '../utils/noctaliaServer'
+import { getEffectiveNotificationMode } from '../../utils/notificationMode'
 
 ipcMain.handle('getVersion', () => version.version)
 ipcMain.handle('getBuildInfo', () => ({ version: version.version, isProduction: version.isProduction }))
@@ -124,6 +134,7 @@ const SETTINGS_KEYS = new Set([
     'clearRoomsBehavior',
     'optimizeMethod',
     'priority',
+    'notificationMode',
 ])
 const hasSetting = (patch: Record<string, any>, key: string) => Object.prototype.hasOwnProperty.call(patch, key)
 
@@ -158,6 +169,10 @@ ipcMain.handle('updateSettings', async (event, patch: Record<string, any>) => {
             const priority = Number(value)
             if (!Number.isInteger(priority) || priority < 1 || priority > 5) continue
             config.priority = priority as 1 | 2 | 3 | 4 | 5
+            changed.add(key)
+        } else if (key === 'notificationMode') {
+            if (value !== 'priority' && value !== 'qq') continue
+            config.notificationMode = value
             changed.add(key)
         } else if (key === 'keyToSendMessage') {
             if (!['Enter', 'CtrlEnter', 'ShiftEnter'].includes(value)) continue
@@ -200,6 +215,9 @@ ipcMain.handle('updateSettings', async (event, patch: Record<string, any>) => {
         }
     }
     if (changed.has('priority')) ui.updatePriority(config.priority)
+    if (changed.has('notificationMode')) {
+        ui.updateNotificationMode(getEffectiveNotificationMode(config.notificationMode, canUseNotifyMode()))
+    }
     if (changed.has('keyToSendMessage')) ui.setKeyToSendMessage(config.keyToSendMessage)
     if (changed.has('clearRoomsBehavior')) ui.setClearRoomsBehavior(config.clearRoomsBehavior)
     if (changed.has('optimizeMethod')) ui.setOptimizeMethodSetting(config.optimizeMethod)
@@ -225,6 +243,7 @@ ipcMain.handle('updateSettings', async (event, patch: Record<string, any>) => {
     await updateAppMenu()
     if (
         changed.has('priority') ||
+        changed.has('notificationMode') ||
         changed.has('disableNotification') ||
         changed.has('disableAtAll') ||
         changed.has('sortRoomsByPriority') ||
@@ -232,10 +251,25 @@ ipcMain.handle('updateSettings', async (event, patch: Record<string, any>) => {
     ) {
         await updateTrayMenu()
     }
-    if (changed.has('removeGroupNameEmotes')) await updateTrayIcon()
+    if (changed.has('priority') || changed.has('notificationMode') || changed.has('disableAtAll')) {
+        refreshNoctalia()
+    }
+    if (changed.has('removeGroupNameEmotes') || changed.has('priority') || changed.has('notificationMode')) {
+        await updateTrayIcon()
+    }
     if (changed.has('bridgeStickerSync')) setBridgeStickerSyncEnabled(config.bridgeStickerSync)
     return config
 })
+
+ipcMain.handle('getNotificationStatus', () => {
+    const supportsNotifyMode = canUseNotifyMode()
+    return {
+        supportsNotifyMode,
+        supportsNotificationSync: canSyncNotificationSettings(),
+        effectiveMode: getEffectiveNotificationMode(getConfig().notificationMode, supportsNotifyMode),
+    }
+})
+ipcMain.handle('syncNotificationSettings', async () => await syncNotificationSettings())
 
 ipcMain.handle('getStickerSyncStatus', () => ({
     supported: canSyncStickers(),

@@ -1983,6 +1983,7 @@ const adapter: typeof oicqAdapter = {
 
     // 未支持动作
     disabledFeatures: ['IdLogin', 'OnlineStatus'],
+    supportsNotificationSync: false,
     async sendPacket(type: string, cmd: string, body: any, cb) {
         cb()
     },

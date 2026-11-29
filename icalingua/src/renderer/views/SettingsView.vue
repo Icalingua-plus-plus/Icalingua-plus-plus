@@ -458,10 +458,30 @@
                             <span class="card-icon red"><i class="el-icon-bell"></i></span>
                             <div>
                                 <h3>通知策略</h3>
-                                <p>优先级越高，越容易被及时注意到</p>
+                                <p>
+                                    {{
+                                        effectiveNotificationMode === 'qq'
+                                            ? '使用类似 QQ 原生的单会话通知设置与群助手折叠'
+                                            : '优先级越高，越容易被及时注意到'
+                                    }}
+                                </p>
                             </div>
                         </div>
-                        <div class="setting-row priority-row">
+                        <div class="setting-row" v-if="notificationStatus.supportsNotifyMode">
+                            <div class="setting-copy">
+                                <strong>通知模式</strong>
+                                <span>选择按数值优先级过滤，或使用 QQ 原生通知设置与群助手</span>
+                            </div>
+                            <el-radio-group
+                                :value="effectiveNotificationMode"
+                                size="small"
+                                @input="updateSetting('notificationMode', $event)"
+                            >
+                                <el-radio-button label="priority">通知优先级</el-radio-button>
+                                <el-radio-button label="qq">QQ 原生通知</el-radio-button>
+                            </el-radio-group>
+                        </div>
+                        <div class="setting-row priority-row" v-if="effectiveNotificationMode === 'priority'">
                             <div class="setting-copy">
                                 <strong>通知优先级</strong>
                                 <span>大等于本优先级的会话会弹出消息通知</span>
@@ -476,7 +496,7 @@
                                 </el-radio-button>
                             </el-radio-group>
                         </div>
-                        <div class="setting-row">
+                        <div class="setting-row" v-if="effectiveNotificationMode === 'priority'">
                             <div class="setting-copy">
                                 <strong>按通知优先级排序会话</strong>
                                 <span>让高优先级的会话更容易被看到</span>
@@ -485,6 +505,23 @@
                                 :value="settings.sortRoomsByPriority"
                                 @change="updateSetting('sortRoomsByPriority', $event)"
                             />
+                        </div>
+                        <div
+                            class="setting-row"
+                            v-if="effectiveNotificationMode === 'qq' && notificationStatus.supportsNotificationSync"
+                        >
+                            <div class="setting-copy">
+                                <strong>同步 QQ 通知设置</strong>
+                                <span>从当前登录的 QQ 拉取群消息提醒、免打扰、群助手与屏蔽设置</span>
+                            </div>
+                            <el-button
+                                size="mini"
+                                plain
+                                :loading="syncingNotificationSettings"
+                                @click="syncNotificationSettings"
+                            >
+                                {{ syncingNotificationSettings ? '同步中...' : '立即同步' }}
+                            </el-button>
                         </div>
                         <div class="setting-row">
                             <div class="setting-copy">
@@ -507,7 +544,7 @@
                                 @change="updateSetting('disableAtAll', !$event)"
                             />
                         </div>
-                        <div class="setting-row">
+                        <div class="setting-row" v-if="effectiveNotificationMode === 'priority'">
                             <div class="setting-copy">
                                 <strong>通知优先级说明</strong>
                                 <span>查看通知优先级和提醒行为的说明图</span>
@@ -842,6 +879,7 @@
 import ipc from '../utils/ipc'
 import * as themes from '../utils/themes'
 import { createRendererLifecycleScope } from '../utils/rendererLifecycleScope'
+import { getEffectiveNotificationMode } from '../../utils/notificationMode'
 
 export default {
     name: 'SettingsView',
@@ -865,6 +903,11 @@ export default {
             messageSearchIndexAction: '',
             stickerSyncSupported: false,
             syncingStickers: false,
+            notificationStatus: {
+                supportsNotifyMode: false,
+                supportsNotificationSync: false,
+            },
+            syncingNotificationSettings: false,
             navigation: [
                 { id: 'general', label: '通用', description: '启动与操作', icon: 'el-icon-setting' },
                 { id: 'appearance', label: '界面', description: '主题与窗口', icon: 'el-icon-monitor' },
@@ -884,6 +927,12 @@ export default {
             const current = Number(this.settings.zoomFactor)
             if (Number.isFinite(current) && !options.includes(current)) options.push(current)
             return options.sort((a, b) => a - b)
+        },
+        effectiveNotificationMode() {
+            return getEffectiveNotificationMode(
+                this.settings.notificationMode,
+                this.notificationStatus.supportsNotifyMode,
+            )
         },
         adapterLabel() {
             const labels = {
@@ -923,19 +972,25 @@ export default {
     async created() {
         this.lifecycleScope = createRendererLifecycleScope()
         document.title = '设置中心'
-        const [settings, buildInfo, storePath, messageSearchIndexReady, stickerSyncStatus] = await Promise.all([
-            ipc.getSettings(),
-            ipc.getBuildInfo(),
-            ipc.getStorePath(),
-            ipc.isMessageSearchIndexReady(),
-            ipc.getStickerSyncStatus(),
-        ])
+        const [settings, buildInfo, storePath, messageSearchIndexReady, stickerSyncStatus, notificationStatus] =
+            await Promise.all([
+                ipc.getSettings(),
+                ipc.getBuildInfo(),
+                ipc.getStorePath(),
+                ipc.isMessageSearchIndexReady(),
+                ipc.getStickerSyncStatus(),
+                ipc.getNotificationStatus(),
+            ])
         this.settings = settings
         this.version = buildInfo.version
         this.isProduction = buildInfo.isProduction
         this.storePath = storePath
         this.messageSearchIndexReady = messageSearchIndexReady
         this.stickerSyncSupported = stickerSyncStatus?.supported === true
+        this.notificationStatus = {
+            supportsNotifyMode: notificationStatus?.supportsNotifyMode === true,
+            supportsNotificationSync: notificationStatus?.supportsNotificationSync === true,
+        }
         themes.$$DON_CALL$$fetchThemes(storePath)
         this.themeOptions = ['auto', ...themes.getThemeList()]
     },
@@ -953,6 +1008,19 @@ export default {
         this.lifecycleScope.onIpc('dbUpgradeProgress', (_, progress) => {
             if (progress?.active) this.messageSearchIndexReady = false
             else void this.refreshMessageSearchIndexReady()
+        })
+        this.lifecycleScope.onIpc('updateNotificationCapabilities', (_, caps) => {
+            if (caps && typeof caps === 'object') {
+                this.notificationStatus = {
+                    supportsNotifyMode: caps.supportsNotifyMode === true,
+                    supportsNotificationSync: caps.supportsNotificationSync === true,
+                }
+            }
+        })
+        this.lifecycleScope.onIpc('updateNotificationMode', (_, mode) => {
+            if (mode === 'priority' || mode === 'qq') {
+                this.$set(this.settings, 'notificationMode', mode)
+            }
         })
     },
     beforeDestroy() {
@@ -1009,6 +1077,22 @@ export default {
                 this.$message.error('表情包同步失败：' + (error.message || error))
             } finally {
                 this.syncingStickers = false
+            }
+        },
+        async syncNotificationSettings() {
+            if (this.syncingNotificationSettings) return
+            this.syncingNotificationSettings = true
+            try {
+                const res = await ipc.syncNotificationSettings()
+                if (!res?.ok) {
+                    this.$message.error('同步 QQ 通知设置失败：' + (res?.error || '未知错误'))
+                } else {
+                    this.$message.success(`已同步 QQ 通知设置（更新 ${res.syncedGroups ?? 0} 个群聊）`)
+                }
+            } catch (error) {
+                this.$message.error('同步 QQ 通知设置失败：' + (error.message || error))
+            } finally {
+                this.syncingNotificationSettings = false
             }
         },
         async handleVersionClick() {

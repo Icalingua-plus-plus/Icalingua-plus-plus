@@ -16,8 +16,8 @@
                         <el-badge
                             class="avatar-only-unread"
                             :value="room.unreadCount"
-                            :type="room.priority < priority ? 'info' : undefined"
-                            v-show="room.unreadCount > 0"
+                            :type="isMuted ? 'info' : undefined"
+                            v-show="room.unreadCount > 0 && !isBlocked"
                         />
                     </el-badge>
                 </div>
@@ -26,7 +26,7 @@
                         <div class="name" :title="roomName">
                             {{ roomName }}
                         </div>
-                        <div class="icon" v-show="room.priority < priority">
+                        <div class="icon" v-show="isMuted" :title="isBlocked ? '已屏蔽群消息' : '消息免打扰'">
                             <i class="el-icon-close-notification"></i>
                         </div>
                         <div class="icon" v-show="room.index === 1">
@@ -41,8 +41,8 @@
                             <span v-if="lastSender" style="color: var(--panel-color-username)">{{ lastSender }}: </span>
                             {{ desc }}
                         </div>
-                        <div v-show="room.unreadCount !== 0">
-                            <el-badge :value="room.unreadCount" :type="room.priority < priority ? 'info' : undefined" />
+                        <div v-show="room.unreadCount !== 0 && !isBlocked">
+                            <el-badge :value="room.unreadCount" :type="isMuted ? 'info' : undefined" />
                         </div>
                     </div>
                 </div>
@@ -55,6 +55,7 @@
 import getAvatarUrl from '../../utils/getAvatarUrl'
 import removeGroupNameEmotes from '../../utils/removeGroupNameEmotes'
 import { spacingNotification } from '../../utils/panguSpacing'
+import { isRoomBlocked, isRoomMuted } from '../../utils/notificationMode'
 
 export default {
     name: 'RoomEntry',
@@ -62,10 +63,20 @@ export default {
         room: Object,
         selected: Boolean,
         priority: Number,
+        notificationMode: {
+            type: String,
+            default: 'priority',
+        },
         removeEmotes: Boolean,
         usePanguJs: Boolean,
     },
     computed: {
+        isMuted() {
+            return isRoomMuted(this.room, this.notificationMode, this.priority)
+        },
+        isBlocked() {
+            return isRoomBlocked(this.room, this.notificationMode)
+        },
         desc() {
             const content = this.room.lastMessage.content
             return this.usePanguJs ? spacingNotification(content) : content

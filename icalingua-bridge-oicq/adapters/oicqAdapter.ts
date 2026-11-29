@@ -2474,6 +2474,7 @@ const adapter = {
         const priority = notifyModeToPriority(normalized, isGroup)
         await clients.updateRoomSettings(storage, roomId, { notifyMode: normalized, priority })
     },
+    supportsNotificationSync: true,
     async syncNotificationSettings(resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void) {
         const result = await syncQQNotificationSettings()
         resolve?.(result)

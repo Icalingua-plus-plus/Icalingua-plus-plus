@@ -11,14 +11,17 @@ import {
     sendToMainWindow,
     sendToRequestWindow,
     sendToChatWindow,
+    sendToSettingsWindow,
     isRoomInChatWindow,
     sendToAllChatWindows,
     sendToWindow,
 } from './windowManager'
 import removeGroupNameEmotes from '../../utils/removeGroupNameEmotes'
+import { getEffectiveNotificationMode, NotificationMode, shouldIncludeUnreadRoom } from '../../utils/notificationMode'
 
 let selectedRoomId = 0
 let selectedRoomName = ''
+let supportsNotifyMode = getConfig().adapter === 'oicq'
 const unreadRooms = new Map<number, Room>()
 const readState = { unreadCount: 0, at: false, atMessageId: null }
 let roomChangesDuringLoad: Map<number, Room | typeof readState>
@@ -200,8 +203,27 @@ const ui = {
         }
     },
     getUnreadRooms(): Room[] {
-        const { priority } = getConfig()
-        return [...unreadRooms.values()].filter((room) => room.priority >= priority)
+        const cfg = getConfig()
+        const mode = getEffectiveNotificationMode(cfg.notificationMode, supportsNotifyMode)
+        return [...unreadRooms.values()].filter((room) =>
+            shouldIncludeUnreadRoom(room, {
+                mode,
+                globalPriority: cfg.priority,
+                countAtAll: !cfg.disableAtAll,
+                includeAtInPriority: false,
+            }),
+        )
+    },
+    updateNotificationMode(mode: NotificationMode) {
+        sendToMainWindow('updateNotificationMode', mode)
+        sendToSettingsWindow('updateNotificationMode', mode)
+    },
+    updateNotificationCapabilities(caps: { supportsNotifyMode: boolean; supportsNotificationSync: boolean }) {
+        supportsNotifyMode = caps.supportsNotifyMode
+        const effectiveMode = getEffectiveNotificationMode(getConfig().notificationMode, caps.supportsNotifyMode)
+        const payload = { ...caps, effectiveMode }
+        sendToMainWindow('updateNotificationCapabilities', payload)
+        sendToSettingsWindow('updateNotificationCapabilities', payload)
     },
     setAllChatGroups(chatGroups: ChatGroup[]) {
         sendToMainWindow('setAllChatGroups', chatGroups)

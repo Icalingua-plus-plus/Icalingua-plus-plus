@@ -628,6 +628,8 @@ const adapter: Adapter = {
         // 只读模式禁用所有特殊功能
         return Promise.resolve([])
     },
+    canUseNotifyMode: () => false,
+    canSyncNotificationSettings: () => false,
 
     canSearchEmoticons: () => false,
     async searchEmoticons() {

@@ -49,6 +49,15 @@
                             @click="selectChatGroup('private')"
                         />
                         <SideBarIcon
+                            v-if="notificationMode === 'qq'"
+                            icon="el-icon-collection"
+                            name="群助手"
+                            title="查看群助手"
+                            :selected="selectedChatGroup === 'assistant'"
+                            :redPoint="chatGroupsUnreadCount['assistant']"
+                            @click="selectChatGroup('assistant')"
+                        />
+                        <SideBarIcon
                             v-for="chatGroup in chatGroups"
                             :key="chatGroup.name"
                             icon="el-icon-folder"
@@ -103,6 +112,7 @@
                     :rooms="visibleRooms"
                     :selected="selectedRoom"
                     :priority="priority"
+                    :notificationMode="notificationMode"
                     :account="account"
                     :username="username"
                     :selectedChatGroup="selectedChatGroup"
@@ -382,6 +392,7 @@ import groupMemberCache from '../utils/groupMemberCache'
 import { processFiles } from '../utils/processFiles'
 import { createRendererLifecycleScope } from '../utils/rendererLifecycleScope'
 import { shouldCountChatGroupUnread } from '../utils/chatGroupUnread'
+import { isRoomBlocked, isRoomInGroupAssistant, isRoomMuted } from '../../utils/notificationMode'
 import { createRoomUpdateBatch, mergeRoomUpdatesByUtime } from '../utils/roomUpdateBatch'
 import {
     compareMessageOrder,
@@ -435,6 +446,7 @@ export default {
             reconnecting: false,
             username: '',
             priority: 3,
+            notificationMode: 'priority',
             isSteamVrRunning: false,
             theme: 'default',
             loading: false,
@@ -512,9 +524,14 @@ export default {
         this.lifecycleScope.addCleanup(roomUpdateBatch.clear)
         //region set status
         const STORE_PATH = await ipc.getStorePath()
-        const ver = await ipc.getVersion()
-        this.dbUpgrade = await ipc.getDbUpgradeProgress()
-        const settings = await ipc.getSettings()
+        const [ver, dbUpgrade, settings, notificationStatus] = await Promise.all([
+            ipc.getVersion(),
+            ipc.getDbUpgradeProgress(),
+            ipc.getSettings(),
+            ipc.getNotificationStatus(),
+        ])
+        this.dbUpgrade = dbUpgrade
+        this.notificationMode = notificationStatus?.effectiveMode || 'priority'
         this.linkify = settings.linkify
         this.disableChatGroups = settings.disableChatGroups
         this.disableChatGroupsRedPoint = settings.disableChatGroupsRedPoint
@@ -597,13 +614,7 @@ export default {
 
                     this.chroom(rooms[newIndex])
                 } else {
-                    let unreadRoom
-                    for (let i = 5; i > 0; i--) {
-                        unreadRoom = (this.visibleRooms.length ? this.visibleRooms : this.rooms).find(
-                            (e) => e.unreadCount && e.priority === i,
-                        )
-                        if (unreadRoom) break
-                    }
+                    const unreadRoom = this.findNextUnreadRoom()
                     if (unreadRoom) this.chroom(unreadRoom)
                 }
             } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
@@ -908,6 +919,16 @@ export default {
             }
         })
         this.lifecycleScope.onIpc('updatePriority', (_, p) => (this.priority = p))
+        this.lifecycleScope.onIpc('updateNotificationMode', (_, mode) => {
+            if (mode === 'priority' || mode === 'qq') {
+                this.notificationMode = mode
+            }
+        })
+        this.lifecycleScope.onIpc('updateNotificationCapabilities', (_, caps) => {
+            if (caps?.effectiveMode === 'priority' || caps?.effectiveMode === 'qq') {
+                this.notificationMode = caps.effectiveMode
+            }
+        })
         this.lifecycleScope.onIpc('setAllRooms', (_, p) => {
             roomUpdateBatch.clear()
             this.rooms = p
@@ -1840,14 +1861,30 @@ Chromium ${process.versions.chrome}`
                 this.selectedChatGroup = group
             }
         },
-        switchUnreadRoom() {
-            let unreadRoom
-            for (let i = 5; i > 0; i--) {
-                unreadRoom = (this.visibleRooms.length ? this.visibleRooms : this.rooms).find(
-                    (e) => e.unreadCount && e.priority === i,
+        findNextUnreadRoom() {
+            const candidates = this.visibleRooms.length ? this.visibleRooms : this.rooms
+            if (this.notificationMode === 'qq') {
+                const unmuted = candidates.find(
+                    (e) => e.unreadCount && !isRoomBlocked(e, 'qq') && !isRoomMuted(e, 'qq', this.priority),
                 )
-                if (unreadRoom) break
+                if (unmuted) return unmuted
+                const mentioned = candidates.find(
+                    (e) =>
+                        e.unreadCount &&
+                        !isRoomBlocked(e, 'qq') &&
+                        (e.at === true || (e.at === 'all' && this.countAtAllInChatGroups)),
+                )
+                if (mentioned) return mentioned
+                return candidates.find((e) => e.unreadCount && !isRoomBlocked(e, 'qq'))
             }
+            for (let i = 5; i > 0; i--) {
+                const unreadRoom = candidates.find((e) => e.unreadCount && e.priority === i)
+                if (unreadRoom) return unreadRoom
+            }
+            return undefined
+        },
+        switchUnreadRoom() {
+            const unreadRoom = this.findNextUnreadRoom()
             if (unreadRoom) this.chroom(unreadRoom)
         },
         /** 重建 roomId → groupNames 反向索引（chatGroups 变化时调用） */
@@ -1876,8 +1913,14 @@ Chromium ${process.versions.chrome}`
             const selectedId = this.selectedRoomId
             for (const e of this.rooms) {
                 if (selectedId && e.roomId === selectedId) continue
-                if (shouldCountChatGroupUnread(e, this.priority, this.countAtAllInChatGroups)) {
-                    unread['chats'] = (unread['chats'] || 0) + 1
+                if (shouldCountChatGroupUnread(e, this.priority, this.countAtAllInChatGroups, this.notificationMode)) {
+                    const inAssistant = isRoomInGroupAssistant(e, this.notificationMode)
+                    if (inAssistant) {
+                        unread['assistant'] = (unread['assistant'] || 0) + 1
+                    }
+                    if (!(inAssistant && !e.index)) {
+                        unread['chats'] = (unread['chats'] || 0) + 1
+                    }
                     if (e.roomId < 0) unread['group'] = (unread['group'] || 0) + 1
                     if (e.roomId > 0) unread['private'] = (unread['private'] || 0) + 1
                     // 反向索引 O(1) 查找该 room 所属的自定义分组
@@ -1909,7 +1952,12 @@ Chromium ${process.versions.chrome}`
         visibleRooms() {
             switch (this.selectedChatGroup) {
                 case 'chats':
+                    if (this.notificationMode === 'qq' && !this.disableChatGroups) {
+                        return this.rooms.filter((e) => !(isRoomInGroupAssistant(e, 'qq') && !e.index))
+                    }
                     return this.rooms
+                case 'assistant':
+                    return this.rooms.filter((e) => isRoomInGroupAssistant(e, 'qq'))
                 case 'group':
                     return this.rooms.filter((e) => e.roomId < 0)
                 case 'private':
@@ -2005,6 +2053,12 @@ Chromium ${process.versions.chrome}`
             this._recomputeChatGroupsUnreadCount()
         },
         priority() {
+            this._recomputeChatGroupsUnreadCount()
+        },
+        notificationMode(mode) {
+            if (mode !== 'qq' && this.selectedChatGroup === 'assistant') {
+                this.selectedChatGroup = 'chats'
+            }
             this._recomputeChatGroupsUnreadCount()
         },
     },

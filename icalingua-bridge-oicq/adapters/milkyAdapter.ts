@@ -2222,6 +2222,7 @@ const adapter: typeof oicqAdapter = {
 
     // 未实现/不支持的功能
     disabledFeatures: ['IdLogin', 'OnlineStatus'],
+    supportsNotificationSync: false,
     async handleRequest(
         type: 'friend' | 'group',
         flag: string,
