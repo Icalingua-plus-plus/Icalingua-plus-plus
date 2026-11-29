@@ -600,6 +600,7 @@ import faceNames from '../../../../../../static/faceNames'
 import getStaticPath from '../../../../../utils/getStaticPath'
 
 import ipc from '../../../../utils/ipc'
+import { buildRoomViewerImageList } from '../../../../utils/imageVisualKind'
 import { compareMessageOrder, messageIdKey } from '../../../../utils/messageOrder'
 import { createRendererLifecycleScope } from '../../../../utils/rendererLifecycleScope'
 import { detectMobile, iOSDevice } from '../../utils/mobileDetection'
@@ -2889,22 +2890,12 @@ export default {
                 return
             }
 
-            const images = []
-            for (const message of messages) {
-                if (message.files) {
-                    for (let index = 0; index < message.files.length; index++) {
-                        const file = message.files[index]
-                        if (file.type && file.type.startsWith('image')) {
-                            images.push(`${file.url}&message_id=${message._id}&img_index=${index}`)
-                        }
-                    }
-                } else if (message.file && message.file.type && message.file.type.startsWith('image')) {
-                    images.push(`${message.file.url}&message_id=${message._id}&img_index=0`)
-                }
-            }
-
-            const imageUrl = `${url}&message_id=${messageId}&img_index=${imageIndex}`
-            ipcRenderer.send('openImage', imageUrl, false, images)
+            const { targetUrl, urlList } = buildRoomViewerImageList(messages, {
+                url,
+                messageId,
+                imageIndex,
+            })
+            ipcRenderer.send('openImage', targetUrl, false, urlList)
         },
     },
 }

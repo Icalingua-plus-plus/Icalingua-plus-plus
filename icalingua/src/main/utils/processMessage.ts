@@ -205,11 +205,20 @@ const processMessage = async (
                     const md5 = m.data.file.substr(0, 32)
                     ;/^([a-f\d]{32}|[A-F\d]{32})$/.test(md5) && (url = getImageUrlByMd5(md5))
                 }
+                const rawImageData = m.data as Record<string, any>
                 message.file = {
                     type: 'image/jpeg',
                     url,
                     order: message.content.length,
-                    isFace: m.data.type === 'face',
+                    isFace:
+                        m.data.type === 'face' ||
+                        Boolean(rawImageData.asface) ||
+                        rawImageData.sub_type === 1 ||
+                        rawImageData.sub_type === 'sticker' ||
+                        rawImageData.subType === 1 ||
+                        rawImageData.subType === 'sticker',
+                    ...(typeof rawImageData.height === 'number' ? { height: rawImageData.height } : {}),
+                    ...(typeof rawImageData.width === 'number' ? { width: rawImageData.width } : {}),
                 }
                 message.files.push(message.file)
                 break

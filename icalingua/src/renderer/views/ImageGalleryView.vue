@@ -2,16 +2,23 @@
     <div class="image-gallery icalingua-theme-holder">
         <div class="gallery-header">
             <span class="gallery-title">{{ roomName }} 的聊天图片</span>
-            <el-date-picker
-                v-model="selectedMonth"
-                type="month"
-                placeholder="跳转到月份"
-                size="small"
-                class="month-selector"
-                :picker-options="pickerOptions"
-                format="yyyy年M月"
-                @change="jumpToMonth"
-            />
+            <div class="gallery-controls">
+                <el-radio-group v-model="activeMode" size="small" class="mode-selector" @change="handleModeChange">
+                    <el-radio-button label="all">全部</el-radio-button>
+                    <el-radio-button label="photos">图片</el-radio-button>
+                    <el-radio-button label="stickers">表情</el-radio-button>
+                </el-radio-group>
+                <el-date-picker
+                    v-model="selectedMonth"
+                    type="month"
+                    placeholder="跳转到月份"
+                    size="small"
+                    class="month-selector"
+                    :picker-options="pickerOptions"
+                    format="yyyy年M月"
+                    @change="jumpToMonth"
+                />
+            </div>
         </div>
         <div class="gallery-content" ref="galleryContent" @scroll="handleScroll">
             <template v-for="(group, index) in groupedImages">
@@ -19,11 +26,12 @@
                     <div class="month-divider">
                         <span class="month-label">{{ group.label }}</span>
                     </div>
-                    <div class="image-grid">
+                    <div class="image-grid" :class="{ 'sticker-grid': activeMode === 'stickers' }">
                         <div
                             v-for="img in group.images"
                             :key="img.id"
                             class="image-item"
+                            :class="{ 'is-sticker': img.isSticker }"
                             @click="openImage(img)"
                             @contextmenu.prevent="showContextMenu($event, img)"
                         >
@@ -41,10 +49,21 @@
                 </div>
             </template>
             <div v-if="loading" class="loading-indicator"><i class="el-icon-loading"></i> 加载中...</div>
-            <div v-if="noMore && images.length > 0" class="no-more">没有更多图片了</div>
-            <div v-if="!loading && images.length === 0" class="empty-state">
+            <div v-else-if="!noMore && needsManualLoadMore && filteredImages.length > 0" class="load-more-container">
+                <el-button size="small" @click="loadMoreManually">加载更早记录</el-button>
+            </div>
+            <div v-if="noMore && filteredImages.length > 0" class="no-more">{{ noMoreText }}</div>
+            <div v-if="!loading && filteredImages.length === 0" class="empty-state">
                 <i class="el-icon-picture-outline"></i>
-                <p>暂无聊天图片</p>
+                <p>{{ emptyStateText }}</p>
+                <el-button
+                    v-if="!noMore && needsManualLoadMore"
+                    size="small"
+                    class="empty-load-more"
+                    @click="loadMoreManually"
+                >
+                    加载更早记录
+                </el-button>
             </div>
         </div>
     </div>
@@ -53,8 +72,17 @@
 <script>
 import { ipcRenderer } from 'electron'
 import ipc from '../utils/ipc'
+import {
+    buildGalleryViewerImageList,
+    isMessageImageFile,
+    isMessageImageSticker,
+    matchesGalleryMode,
+} from '../utils/imageVisualKind'
 import { getNextMessagePage } from '../utils/messageOrder'
 import '../utils/themes'
+
+// 限制单轮连续自动补页上限，避免在几乎只有另一类媒体的大群里无限扫库
+const MAX_AUTO_FILL_PAGES = 10
 
 export default {
     name: 'ImageGalleryView',
@@ -63,10 +91,13 @@ export default {
             roomId: 0,
             roomName: '',
             images: [],
+            activeMode: 'all',
             loading: false,
             noMore: false,
             nextPage: 0,
             loadGeneration: 0,
+            autoFillPages: 0,
+            needsManualLoadMore: false,
             endTime: null, // 用于从指定月份开始加载
             selectedMonth: null,
             pickerOptions: {
@@ -77,9 +108,12 @@ export default {
         }
     },
     computed: {
+        filteredImages() {
+            return this.images.filter((img) => matchesGalleryMode(img.isSticker, this.activeMode))
+        },
         groupedImages() {
             const groups = {}
-            for (const img of this.images) {
+            for (const img of this.filteredImages) {
                 const monthKey = img.monthKey
                 if (!groups[monthKey]) {
                     groups[monthKey] = {
@@ -93,6 +127,15 @@ export default {
             // 按月份倒序排列
             return Object.values(groups).sort((a, b) => b.month.localeCompare(a.month))
         },
+        emptyStateText() {
+            if (this.activeMode === 'stickers') return '暂无聊天表情'
+            return '暂无聊天图片'
+        },
+        noMoreText() {
+            if (this.activeMode === 'stickers') return '没有更多表情了'
+            if (this.activeMode === 'photos') return '没有更多图片了'
+            return '没有更多内容了'
+        },
     },
     async created() {
         this.roomId = Number(this.$route.params.roomId)
@@ -104,8 +147,12 @@ export default {
         this.loadGeneration++
     },
     methods: {
-        async loadImages() {
+        async loadImages(isAutoFill = false) {
             if (this.loading || this.noMore) return
+            if (!isAutoFill) {
+                this.autoFillPages = 0
+                this.needsManualLoadMore = false
+            }
             const generation = this.loadGeneration
             this.loading = true
             try {
@@ -122,12 +169,17 @@ export default {
                         messages[messages.length - 1],
                         this.roomId,
                     )
-                    // 如果加载的图片不够填满屏幕，继续加载
+                    // 如果当前筛选结果不够填满屏幕，在上限内继续补页
                     this.$nextTick(() => {
                         if (generation !== this.loadGeneration) return
                         const content = this.$refs.galleryContent
                         if (content && content.scrollHeight <= content.clientHeight && !this.noMore) {
-                            this.loadImages()
+                            if (this.autoFillPages < MAX_AUTO_FILL_PAGES) {
+                                this.autoFillPages++
+                                this.loadImages(true)
+                            } else {
+                                this.needsManualLoadMore = true
+                            }
                         }
                     })
                 }
@@ -146,11 +198,12 @@ export default {
                 const monthLabel = `${msgDate.getFullYear()}年${msgDate.getMonth() + 1}月`
                 let imgIndex = 0
                 for (const file of msg.files) {
-                    if (file.type && file.type.startsWith('image/')) {
+                    if (isMessageImageFile(file)) {
                         images.push({
                             id: `${typeof msg._id}:${msg._id}-${imgIndex}`,
                             url: file.url,
                             type: file.type,
+                            isSticker: isMessageImageSticker(file),
                             flash: msg.flash || false,
                             time: msg.time,
                             monthKey,
@@ -163,6 +216,21 @@ export default {
                 }
             }
             return images
+        },
+        handleModeChange() {
+            this.autoFillPages = 0
+            this.needsManualLoadMore = false
+            const content = this.$refs.galleryContent
+            if (content) content.scrollTop = 0
+            this.$nextTick(() => {
+                const container = this.$refs.galleryContent
+                if (!this.loading && !this.noMore && container && container.scrollHeight <= container.clientHeight) {
+                    this.loadImages(false)
+                }
+            })
+        },
+        loadMoreManually() {
+            this.loadImages(false)
         },
         handleScroll(e) {
             const { scrollTop, scrollHeight, clientHeight } = e.target
@@ -185,6 +253,8 @@ export default {
             this.nextPage = 0
             this.loading = false
             this.noMore = false
+            this.autoFillPages = 0
+            this.needsManualLoadMore = false
             this.endTime = endOfMonth
 
             await this.loadImages()
@@ -196,11 +266,10 @@ export default {
             }
         },
         openImage(img) {
-            // 收集当前分组内的所有图片 URL 作为图片列表
-            const group = this.groupedImages.find((g) => g.month === img.monthKey)
-            const urlList = group ? group.images.map((i) => i.url) : [img.url]
+            // 即使在「全部」视图下，打开大图查看器时也只翻阅同类型（图片/表情）
+            const { targetUrl, urlList } = buildGalleryViewerImageList(this.filteredImages, img)
             // 调用 openImage IPC
-            ipcRenderer.send('openImage', img.url, false, urlList)
+            ipcRenderer.send('openImage', targetUrl, false, urlList)
         },
         handleImageError(e) {
             e.target.src =
@@ -233,6 +302,7 @@ export default {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     padding: 12px 16px;
     background: var(--chat-header-bg-color, #fff);
     border-bottom: 1px solid var(--chat-border-color, #e0e0e0);
@@ -241,11 +311,22 @@ export default {
     .gallery-title {
         font-size: 16px;
         font-weight: 500;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .gallery-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+        -webkit-app-region: no-drag;
     }
 
     .month-selector {
         width: 140px;
-        -webkit-app-region: no-drag;
     }
 }
 
@@ -283,6 +364,10 @@ export default {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
     gap: 8px;
+
+    &.sticker-grid {
+        grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    }
 }
 
 .image-item {
@@ -311,6 +396,12 @@ export default {
         }
     }
 
+    &.is-sticker img {
+        object-fit: contain;
+        padding: 6px;
+        box-sizing: border-box;
+    }
+
     .flash-indicator {
         position: absolute;
         top: 50%;
@@ -323,6 +414,7 @@ export default {
 }
 
 .loading-indicator,
+.load-more-container,
 .no-more,
 .empty-state {
     text-align: center;
@@ -345,6 +437,10 @@ export default {
 
     p {
         font-size: 14px;
+    }
+
+    .empty-load-more {
+        margin-top: 8px;
     }
 }
 </style>
