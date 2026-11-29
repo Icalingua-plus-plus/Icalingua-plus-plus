@@ -216,6 +216,12 @@ function formatAtPart(part: MessagePart): MessagePart {
     const separatorIndex = part.value.indexOf('>')
     const qq = Number(part.value.slice(0, separatorIndex))
 
+    if (separatorIndex >= 0 && qq === 0) {
+        // 兼容历史库里残留的 qq=0 标记，降级为纯文本展示而非暴露原始标签
+        const name = decodeIcalinguaAtName(part.value.slice(separatorIndex + 1))
+        if (name) return { value: name }
+    }
+
     if (separatorIndex < 0 || !Number.isFinite(qq) || qq <= 0) {
         return { ...part, value: `<IcaAt qq=${part.value}</IcaAt>` }
     }

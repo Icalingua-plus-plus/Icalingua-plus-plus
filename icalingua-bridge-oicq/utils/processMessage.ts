@@ -167,6 +167,7 @@ const createProcessMessage = (adapter: typeof oicqAdapter) => {
                         }
                         if (!m.data.text && (m.data.qq == 0 || m.data.qq == 'all')) {
                             m.data.text = '@全体成员'
+                            m.data.qq = 'all'
                         } else if (!m.data.text) {
                             const info = await adapter._getGroupMemberInfo(Math.abs(roomId), m.data.qq as any, false)
                             m.data.text = '@' + (info?.card || info?.nickname || String(m.data.qq))
@@ -190,7 +191,13 @@ const createProcessMessage = (adapter: typeof oicqAdapter) => {
                         }
                         if (m.type === 'at') {
                             const atQQ = m.data.qq === 'all' ? 1 : m.data.qq
-                            text = encodeIcalinguaAt(atQQ, text)
+                            // 仅在存在有效目标 QQ 或全体标记时编码为 IcaAt，避免把未知用户写成 qq=0
+                            if (
+                                m.data.qq === 'all' ||
+                                (typeof atQQ === 'number' && Number.isFinite(atQQ) && atQQ > 0)
+                            ) {
+                                text = encodeIcalinguaAt(atQQ, text)
+                            }
                         }
                         message.content += text
                         break
@@ -298,7 +305,10 @@ const createProcessMessage = (adapter: typeof oicqAdapter) => {
                                 // 存储中没有，用 milky 内嵌数据构建
                                 let senderName = milkyReply.senderName
                                 if (!senderName) {
-                                    if (senderId === adapter.getUin()) {
+                                    if (senderId <= 0) {
+                                        // senderId 未知时不以 0 查询群成员，也不回退成 "0"
+                                        senderName = ''
+                                    } else if (senderId === adapter.getUin()) {
                                         senderName = 'You'
                                     } else if (roomId && roomId < 0) {
                                         // 群聊：查群成员名
@@ -327,13 +337,27 @@ const createProcessMessage = (adapter: typeof oicqAdapter) => {
                                 }
                                 if (milkyReply.segments && milkyReply.segments.length > 0) {
                                     const { milkySegmentsToOicq } = require('./milkySegmentConverter')
-                                    await processMessage(milkySegmentsToOicq(milkyReply.segments), replyMsg, {}, roomId)
+                                    const replyOicqSegments = milkySegmentsToOicq(milkyReply.segments)
+                                    if (roomId && roomId > 0) {
+                                        // 私聊回复预览里的文件同样补齐 user_id 前缀，确保下载链接拼装格式一致
+                                        for (const seg of replyOicqSegments) {
+                                            if (
+                                                seg.type === 'file' &&
+                                                seg.data.fid &&
+                                                !seg.data.fid.startsWith(`${roomId}|`)
+                                            ) {
+                                                seg.data.fid = `${roomId}|${seg.data.fid}`
+                                            }
+                                        }
+                                    }
+                                    // 回复预览无需在入库阶段发网请求拉文件下载链接，传 isHistory=true 避免触发异步错误提示
+                                    await processMessage(replyOicqSegments, replyMsg, {}, roomId, true)
                                 }
                             }
 
                             message.replyMessage = {
                                 ...replyMsg,
-                                _id: m.data.id,
+                                _id: replyMsg._id || m.data.id,
                             }
                             if (replyMsg.file) {
                                 message.replyMessage.file = replyMsg.file

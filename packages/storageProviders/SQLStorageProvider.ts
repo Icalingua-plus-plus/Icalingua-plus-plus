@@ -21,7 +21,7 @@ import {
     runLegacyAtMigration,
     tryMigrateLegacyAtMessage,
 } from './LegacyAtMigration'
-import { messageIdTime, messageIdsEquivalent } from './MessageId'
+import { decodeMessageId, flipPrivateMessageSelfFlag, messageIdTime, messageIdsEquivalent } from './MessageId'
 import SQLiteMessageSearchIndexWorker from './SQLiteMessageSearchIndexWorker'
 import SQLStorageProviderWorker from './SQLStorageProviderWorker'
 import {
@@ -1529,14 +1529,54 @@ export default class SQLStorageProvider implements StorageProvider {
             .first()
         if (exactMessage) return exactMessage
 
+        const decoded = decodeMessageId(messageId)
+        if (!decoded) return null
+
+        if (decoded.type === 'private') {
+            const flippedId = flipPrivateMessageSelfFlag(messageId)
+            if (flippedId) {
+                const flippedMessage = await this.db<MessageInSQLDB>('messages')
+                    .where('_id', flippedId)
+                    .where('roomId', roomId)
+                    .select('*')
+                    .first()
+                if (flippedMessage) return flippedMessage
+            }
+        }
+
         const time = messageIdTime(messageId)
-        if (time === null) return null
-        const targetTime = time * 1000
-        const candidates = await this.db<MessageInSQLDB>('messages')
-            .where('roomId', roomId)
-            .whereBetween('time', [targetTime - 2000, targetTime + 2000])
-            .select('*')
-        return candidates.find((candidate) => messageIdsEquivalent(candidate._id, messageId)) || null
+        if (time !== null) {
+            const targetTime = time * 1000
+            const candidates = await this.db<MessageInSQLDB>('messages')
+                .where('roomId', roomId)
+                .whereBetween('time', [targetTime - 2000, targetTime + 2000])
+                .select('*')
+            return candidates.find((candidate) => messageIdsEquivalent(candidate._id, messageId)) || null
+        }
+
+        // Milky 消息 ID 的 time 字段固定为 0，无法按时间窗索引；分批仅拉取 _id 匹配等效记录后再回表取整行
+        const batchSize = 2000
+        for (let offset = 0; ; offset += batchSize) {
+            const rows = await this.db<MessageInSQLDB>('messages')
+                .where('roomId', roomId)
+                .orderBy('time', 'desc')
+                .orderBy('_id', 'desc')
+                .select('_id')
+                .limit(batchSize)
+                .offset(offset)
+            if (!rows.length) return null
+            const matched = rows.find((row) => messageIdsEquivalent(row._id, messageId))
+            if (matched) {
+                return (
+                    (await this.db<MessageInSQLDB>('messages')
+                        .where('_id', matched._id)
+                        .where('roomId', roomId)
+                        .select('*')
+                        .first()) || null
+                )
+            }
+            if (rows.length < batchSize) return null
+        }
     }
 
     async getMessage(roomId: number, messageId: string): Promise<Message> {

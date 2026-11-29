@@ -167,6 +167,9 @@ export default (io: Server, socket: Socket, adapter: typeof oicqAdapter) => {
     socket.on('sendGroupPoke', adapter.sendGroupPoke)
     socket.on('sendGroupSign', adapter.sendGroupSign)
     socket.on('sendMessage', adapter.sendMessage)
+    socket.on('reportRead', (messageId: string) => {
+        adapter.reportRead?.(messageId)
+    })
     socket.on('setOnlineStatus', adapter.setOnlineStatus)
     socket.on('setRoomAutoDownload', adapter.setRoomAutoDownload)
     socket.on('setRoomAutoDownloadPath', adapter.setRoomAutoDownloadPath)

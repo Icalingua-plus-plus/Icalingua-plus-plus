@@ -20,7 +20,7 @@ import {
     tryMigrateLegacyAtMessage,
 } from './LegacyAtMigration'
 import { compareSearchPositions, messageMatchesKeyword, normalizeSearchText } from './MessageSearchIndex'
-import { messageIdTime, messageIdsEquivalent } from './MessageId'
+import { decodeMessageId, flipPrivateMessageSelfFlag, messageIdTime, messageIdsEquivalent } from './MessageId'
 import SQLiteMessageSearchIndexWorker, { SQLiteSearchMessage } from './SQLiteMessageSearchIndexWorker'
 
 const insertMessageScript = [
@@ -938,16 +938,42 @@ export default class RedisStorageProvider implements StorageProvider {
         const exactMessage = await this.redis.hget(key, `${messageId}`)
         if (exactMessage) return JSON.parse(exactMessage) as Message
 
+        const decoded = decodeMessageId(messageId)
+        if (!decoded) return null
+
+        if (decoded.type === 'private') {
+            const flippedId = flipPrivateMessageSelfFlag(messageId)
+            if (flippedId) {
+                const flippedMessage = await this.redis.hget(key, flippedId)
+                if (flippedMessage) return JSON.parse(flippedMessage) as Message
+            }
+        }
+
         const time = messageIdTime(messageId)
-        if (time === null) return null
-        const targetTime = time * 1000
-        const ids = await this.redis.zrangebyscore(
-            this.roomMessageListKey(roomId),
-            targetTime - 2000,
-            targetTime + 2000,
-        )
-        const candidates = await this.getMessages(roomId, ids)
-        return candidates.find((candidate) => messageIdsEquivalent(candidate._id, messageId)) || null
+        if (time !== null) {
+            const targetTime = time * 1000
+            const ids = await this.redis.zrangebyscore(
+                this.roomMessageListKey(roomId),
+                targetTime - 2000,
+                targetTime + 2000,
+            )
+            const candidates = await this.getMessages(roomId, ids)
+            return candidates.find((candidate) => messageIdsEquivalent(candidate._id, messageId)) || null
+        }
+
+        // Milky 消息 ID 的 time 字段固定为 0，仅遍历有序列表中的 ID 做等效匹配，避免整库反序列化
+        const listKey = this.roomMessageListKey(roomId)
+        const batchSize = 2000
+        for (let offset = 0; ; offset += batchSize) {
+            const ids = await this.redis.zrevrange(listKey, offset, offset + batchSize - 1)
+            if (!ids.length) return null
+            const matchedId = ids.find((id) => messageIdsEquivalent(id, messageId))
+            if (matchedId) {
+                const raw = await this.redis.hget(key, matchedId)
+                return raw ? (JSON.parse(raw) as Message) : null
+            }
+            if (ids.length < batchSize) return null
+        }
     }
 
     /** 实现 {@link StorageProvider} 类的 `fetchMessagesAround` 方法，

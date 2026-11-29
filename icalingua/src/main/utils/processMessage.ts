@@ -158,7 +158,12 @@ const processMessage = async (
                     lastReply = true
                     break
                 }
-                if (!m.data.text || m.data.text === '@') m.data.text = `@${String(m.data.qq)}`
+                if (!m.data.text && (m.data.qq == 0 || m.data.qq == 'all')) {
+                    m.data.text = '@全体成员'
+                    m.data.qq = 'all'
+                } else if (!m.data.text || m.data.text === '@') {
+                    m.data.text = `@${String(m.data.qq)}`
+                }
             // noinspection FallThroughInSwitchStatementJS 确信
             case 'text':
                 // PCQQ 发送的消息的换行符是 \r，统一转成 \n
@@ -176,8 +181,11 @@ const processMessage = async (
                     message.at = true
                 }
                 if (m.type === 'at') {
-                    const atQQ = m.data.qq === 'all' ? 1 : m.data.qq
-                    text = encodeIcalinguaAt(atQQ, text)
+                    const atQQ = m.data.qq === 'all' ? 1 : Number(m.data.qq)
+                    // 仅在存在有效目标 QQ 或全体标记时编码为 IcaAt，避免把未知用户写成 qq=0
+                    if (m.data.qq === 'all' || (Number.isFinite(atQQ) && atQQ > 0)) {
+                        text = encodeIcalinguaAt(atQQ, text)
+                    }
                 }
                 message.content += text
                 break

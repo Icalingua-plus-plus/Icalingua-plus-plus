@@ -352,6 +352,42 @@ async function getPrivateRoomName(roomId: number): Promise<string> {
     return info.remark || info.nickname || String(roomId)
 }
 
+/**
+ * 统一补全 Milky 转 oicq 消息段后的 reply 消息 ID 与私聊文件 fid 前缀。
+ * 保证实时接收、单条拉取与历史同步三条路径产生一致的格式。
+ */
+const normalizeMilkyOicqSegments = (oicqMessage: MessageElem[], roomId: number, isGroup: boolean) => {
+    const peerId = isGroup ? Math.abs(roomId) : roomId
+    for (let i = 0; i < oicqMessage.length; i++) {
+        const seg = oicqMessage[i]
+        if (seg.type === 'reply') {
+            const replySeq = Number(seg.data.id)
+            const replySenderId = Number((seg.data as any)._milkyReply?.senderId) || 0
+            if (isGroup) {
+                seg.data.id = encodeGroupMessageId(peerId, replySenderId, replySeq, 0)
+            } else {
+                const isReplySelf = replySenderId > 0 && replySenderId === uin
+                seg.data.id = encodePrivateMessageId(peerId, replySeq, 0, isReplySelf)
+            }
+        } else if (seg.type === 'file' && !isGroup && seg.data.fid && !seg.data.fid.startsWith(`${peerId}|`)) {
+            // 私聊文件：在 fid 前面加上 user_id，格式变为 user_id|file_id(|file_hash)
+            seg.data.fid = `${peerId}|${seg.data.fid}`
+        }
+    }
+}
+
+const reportLatestMessageRead = async (roomId: number, messages?: Message[]) => {
+    const list = messages ?? (await storage.fetchMessages(roomId, {}, 10)) ?? []
+    // 系统提示等本地合成消息没有协议 seq，从后往前找最后一条可解码的协议消息上报已读
+    for (let i = list.length - 1; i >= 0; i--) {
+        const id = list[i]?._id
+        if (typeof id === 'string' && decodeMessageId(id)) {
+            adapter.reportRead(id)
+            return
+        }
+    }
+}
+
 const attachEventHandler = () => {
     bot.on('message', async (data) => {
         if (data.time !== lastReceivedMessageInfo.timestamp) {
@@ -420,23 +456,8 @@ const attachEventHandler = () => {
         const oicqMessage = milkySegmentsToOicq(data.segments)
         debug('oicqMessage', oicqMessage)
 
-        // 处理 reply 消息段中的 message_seq 转换为完整的 messageId
-        // 以及私聊文件消息段补充 user_id
-        for (let i = 0; i < oicqMessage.length; i++) {
-            const seg = oicqMessage[i]
-            if (seg.type === 'reply') {
-                const replySeq = Number(seg.data.id)
-                // 构造回复消息的 ID
-                if (isGroup) {
-                    seg.data.id = encodeGroupMessageId(groupId, 0, replySeq, 0)
-                } else {
-                    seg.data.id = encodePrivateMessageId(Number(data.peer_id), replySeq, 0, false)
-                }
-            } else if (seg.type === 'file' && !isGroup && seg.data.fid) {
-                // 私聊文件：在 fid 前面加上 user_id，格式变为 user_id|file_id|file_hash
-                seg.data.fid = `${roomId}|${seg.data.fid}`
-            }
-        }
+        // 处理 reply 消息段中的 message_seq 转换为完整的 messageId，以及私聊文件消息段补充 user_id
+        normalizeMilkyOicqSegments(oicqMessage, roomId, isGroup)
 
         const lastMessage = {
             content: '',
@@ -1421,6 +1442,11 @@ const adapter: typeof oicqAdapter = {
             const result = await bot.getMessage(scene, peerId, decoded.messageSeq)
             const msg = result.message
             const oicqMessage = milkySegmentsToOicq(msg.segments)
+            normalizeMilkyOicqSegments(
+                oicqMessage,
+                decoded.type === 'group' ? -decoded.groupId : decoded.peerId,
+                decoded.type === 'group',
+            )
             return {
                 data: {
                     message: oicqMessage,
@@ -1502,6 +1528,7 @@ const adapter: typeof oicqAdapter = {
                         files: [],
                     }
                     const oicqMessage = milkySegmentsToOicq(msg.segments)
+                    normalizeMilkyOicqSegments(oicqMessage, roomId, isGroup)
                     try {
                         await processMessage(oicqMessage, message, {}, roomId, true)
                         await processMessageRkey(message)
@@ -1797,7 +1824,9 @@ const adapter: typeof oicqAdapter = {
         if (!decoded) return
         const scene = decoded.type === 'group' ? 'group' : 'friend'
         const peerId = decoded.type === 'group' ? decoded.groupId : decoded.peerId
-        bot.markMessageAsRead(scene as any, peerId, decoded.messageSeq)
+        void bot
+            .markMessageAsRead(scene as any, peerId, decoded.messageSeq)
+            .catch((e) => console.error('标记已读失败:', e))
     },
     async getCookies(domain: any, resolve) {
         try {
@@ -1827,7 +1856,7 @@ const adapter: typeof oicqAdapter = {
                     time: data.time * 1000,
                     files: [],
                 }
-                await processMessage(oicqMessage, message, {})
+                await processMessage(oicqMessage, message, {}, null, true)
                 messages.push(message)
             }
             resolve(messages)
@@ -1933,8 +1962,8 @@ const adapter: typeof oicqAdapter = {
         for (const message of messages) {
             await processMessageRkey(message)
         }
-        if (messages.length && initialPage && typeof messages[messages.length - 1]._id === 'string') {
-            adapter.reportRead(messages[messages.length - 1]._id as string)
+        if (messages.length && initialPage) {
+            void reportLatestMessageRead(roomId, messages).catch(console.error)
         }
         callback(messages)
     },
@@ -2090,17 +2119,7 @@ const adapter: typeof oicqAdapter = {
     getFirstUnreadRoom: async (priority, resolve) => resolve(await storage.getFirstUnreadRoom(priority)),
     getRoom: async (roomId, resolve) => resolve(await storage.getRoom(roomId)),
     getMessageFromStorage: async (roomId, msgId) => {
-        let msg = await storage.getMessage(roomId, msgId)
-        if (!msg && roomId > 0) {
-            // 私聊消息：回复时构造的 ID isSelf 固定为 false，但原消息可能是自己发的（isSelf=true）
-            // 翻转 isSelf 标志位再查一次
-            const decoded = decodeMessageId(msgId)
-            if (decoded && decoded.type === 'private') {
-                const altId = encodePrivateMessageId(decoded.peerId, decoded.messageSeq, 0, !decoded.isSelf)
-                msg = await storage.getMessage(roomId, altId)
-            }
-        }
-        return msg
+        return storage.getMessage(roomId, msgId)
     },
     async getIgnoredChats(resolve) {
         resolve(await storage.getIgnoredChats())
@@ -2109,6 +2128,9 @@ const adapter: typeof oicqAdapter = {
         return storage.removeIgnoredChat(roomId)
     },
     updateRoom(roomId: number, room: Partial<Room>) {
+        if (room?.unreadCount === 0 && room.at === false && room.atMessageId === null) {
+            void reportLatestMessageRead(roomId).catch(console.error)
+        }
         return clients.applyRoomUpdate(storage, roomId, room)
     },
     async updateChatGroup(name: string, chatGroup: ChatGroup) {

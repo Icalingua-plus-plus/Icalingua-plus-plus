@@ -515,3 +515,87 @@ test('ordinary SQLite writes only register pending FTS times, including during l
         fs.rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('getMessage and fetchMessagesAround resolve equivalent Milky group and private message IDs', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'icalingua-sql-milky-id-'))
+    const provider = new SQLStorageProvider(
+        'milky-id-test',
+        'sqlite3',
+        { dataPath: directory },
+        (error) => {
+            throw error
+        },
+        () =>
+            ({
+                open: async () => {},
+                close: async () => {},
+                requestRebuild: async () => {},
+            }) as ReturnType<MessageSearchIndexFactory>,
+    )
+
+    const encodeGroupId = (groupId: number, senderId: number, seq: number, time = 0) => {
+        const buf = Buffer.alloc(21)
+        buf.writeUInt32BE(groupId >>> 0, 0)
+        buf.writeUInt32BE(senderId >>> 0, 4)
+        buf.writeUInt32BE(seq >>> 0, 8)
+        buf.writeUInt32BE(0, 12)
+        buf.writeUInt32BE(time >>> 0, 16)
+        buf.writeUInt8(1, 20)
+        return buf.toString('base64')
+    }
+
+    const encodePrivateId = (peerId: number, seq: number, isSelf: boolean, time = 0) => {
+        const buf = Buffer.alloc(17)
+        buf.writeUInt32BE(peerId >>> 0, 0)
+        buf.writeUInt32BE(seq >>> 0, 4)
+        buf.writeUInt32BE(0, 8)
+        buf.writeUInt32BE(time >>> 0, 12)
+        buf.writeUInt8(isSelf ? 1 : 0, 16)
+        return buf.toString('base64')
+    }
+
+    try {
+        await provider.connect()
+
+        const realGroupId = encodeGroupId(10001, 20002, 500)
+        const replyGroupId = encodeGroupId(10001, 0, 500)
+        await provider.addMessages(-10001, [
+            { _id: encodeGroupId(10001, 20002, 499), time: 1000, senderId: 20002, content: 'before', username: 'u' },
+            { _id: realGroupId, time: 2000, senderId: 20002, content: 'target-group', username: 'u' },
+            { _id: encodeGroupId(10001, 20002, 501), time: 3000, senderId: 20002, content: 'after', username: 'u' },
+        ])
+
+        const foundGroup = await provider.getMessage(-10001, replyGroupId)
+        assert.equal(foundGroup?._id, realGroupId)
+        const groupAround = await provider.fetchMessagesAround(-10001, replyGroupId, 1, 1)
+        assert.deepEqual(
+            groupAround.map((m) => m.content),
+            ['before', 'target-group', 'after'],
+        )
+
+        const realPrivateId = encodePrivateId(30003, 700, true)
+        const replyPrivateId = encodePrivateId(30003, 700, false)
+        await provider.addMessages(30003, [
+            {
+                _id: encodePrivateId(30003, 699, false),
+                time: 1000,
+                senderId: 30003,
+                content: 'p-before',
+                username: 'f',
+            },
+            { _id: realPrivateId, time: 2000, senderId: 99999, content: 'p-target', username: 'You' },
+            { _id: encodePrivateId(30003, 701, false), time: 3000, senderId: 30003, content: 'p-after', username: 'f' },
+        ])
+
+        const foundPrivate = await provider.getMessage(30003, replyPrivateId)
+        assert.equal(foundPrivate?._id, realPrivateId)
+        const privateAround = await provider.fetchMessagesAround(30003, replyPrivateId, 1, 1)
+        assert.deepEqual(
+            privateAround.map((m) => m.content),
+            ['p-before', 'p-target', 'p-after'],
+        )
+    } finally {
+        await provider.close()
+        fs.rmSync(directory, { recursive: true, force: true })
+    }
+})

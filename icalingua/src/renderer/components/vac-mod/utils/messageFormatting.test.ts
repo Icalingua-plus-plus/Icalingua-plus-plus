@@ -126,6 +126,15 @@ test('downgrades QLottie and applies spacing only to plain text', () => {
     )
 })
 
+test('renders qq=0 IcaAt markers as plain text without exposing raw markup', () => {
+    assert.deepEqual(formatMessageParts('<IcaAt qq=0>@Alice</IcaAt> hello'), [{ value: '@Alice' }, { value: ' hello' }])
+    assert.equal(
+        formatMessageParts('<IcaAt qq=invalid>中文ABC</IcaAt>', { usePanguJs: true })[0].value,
+        '<IcaAt qq=invalid>中文ABC</IcaAt>',
+    )
+    assert.equal(formatMessageParts('<IcaAt qq=-1>@Bob</IcaAt>')[0].value, '<IcaAt qq=-1>@Bob</IcaAt>')
+})
+
 test('pads face identifiers', () => {
     assert.equal(padFaceId(7), '007')
     assert.equal(padFaceId(1234), '1234')

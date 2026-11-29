@@ -48,6 +48,18 @@ export const decodeMessageId = (messageId: unknown): MessageIdParts | null => {
     return null
 }
 
+export const flipPrivateMessageSelfFlag = (messageId: unknown): string | null => {
+    if (typeof messageId !== 'string') return null
+    try {
+        const buffer = Buffer.from(messageId, 'base64')
+        if (buffer.length !== 17) return null
+        buffer[16] = buffer[16] === 1 ? 0 : 1
+        return buffer.toString('base64')
+    } catch {
+        return null
+    }
+}
+
 /**
  * QQ/OICQ and Milky can encode the same message with different random fields
  * (and Milky may leave sender/time as zero). Keep the comparison identical to
@@ -66,7 +78,7 @@ export const messageIdsEquivalent = (left: unknown, right: unknown): boolean => 
     if (candidate.type === 'group' && target.type === 'group') {
         return (
             candidate.groupId === target.groupId &&
-            (target.senderId === 0 || candidate.senderId === target.senderId) &&
+            (candidate.senderId === 0 || target.senderId === 0 || candidate.senderId === target.senderId) &&
             candidate.messageSeq === target.messageSeq &&
             // (target.time === 0 || candidate.time === target.time) && // 不需要匹配时间了（实际上群聊消息只需要匹配seq就行）
             candidate.packetCount === target.packetCount
@@ -74,11 +86,13 @@ export const messageIdsEquivalent = (left: unknown, right: unknown): boolean => 
     }
 
     if (candidate.type === 'private' && target.type === 'private') {
+        const isMilkyCandidate = candidate.time === 0 && candidate.random === 0
+        const isMilkyTarget = target.time === 0 && target.random === 0
         return (
             candidate.peerId === target.peerId &&
             candidate.messageSeq === target.messageSeq &&
-            // (target.time === 0 || candidate.time === target.time) && // 不需要匹配时间了（因为已经过滤了4s范围的，而私聊有可能会出现时间差）
-            candidate.self === target.self
+            // Milky 历史私聊回复可能固定写入 self=0，因此任一方为 Milky ID 时跳过 self 严格比较
+            (isMilkyCandidate || isMilkyTarget || candidate.self === target.self)
         )
     }
     return false

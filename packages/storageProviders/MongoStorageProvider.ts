@@ -19,7 +19,7 @@ import {
     tryMigrateLegacyAtMessage,
 } from './LegacyAtMigration'
 import { compareSearchIdsAsStrings, compareSearchPositions, normalizeSearchText } from './MessageSearchIndex'
-import { messageIdTime, messageIdsEquivalent } from './MessageId'
+import { decodeMessageId, flipPrivateMessageSelfFlag, messageIdTime, messageIdsEquivalent } from './MessageId'
 import SQLiteMessageSearchIndexWorker, {
     SQLiteSearchMessage,
     SQLiteSearchTimeCount,
@@ -1138,14 +1138,42 @@ export default class MongoStorageProvider implements StorageProvider {
         const exactMessage = await collection.findOne(this.messageIdQuery(messageId))
         if (exactMessage) return exactMessage
 
+        const decoded = decodeMessageId(messageId)
+        if (!decoded) return null
+
+        if (decoded.type === 'private') {
+            const flippedId = flipPrivateMessageSelfFlag(messageId)
+            if (flippedId) {
+                const flippedMessage = await collection.findOne(this.messageIdQuery(flippedId))
+                if (flippedMessage) return flippedMessage
+            }
+        }
+
         const time = messageIdTime(messageId)
-        if (time === null) return null
-        const targetTime = time * 1000
-        const candidates = await collection
-            .find({ time: { $gte: targetTime - 2000, $lte: targetTime + 2000 } })
-            .sort({ time: 1 })
-            .toArray()
-        return candidates.find((candidate) => messageIdsEquivalent(candidate._id, messageId)) || null
+        if (time !== null) {
+            const targetTime = time * 1000
+            const candidates = await collection
+                .find({ time: { $gte: targetTime - 2000, $lte: targetTime + 2000 } })
+                .sort({ time: 1 })
+                .toArray()
+            return candidates.find((candidate) => messageIdsEquivalent(candidate._id, messageId)) || null
+        }
+
+        // Milky 消息 ID 的 time 字段固定为 0，分批仅投影 _id 从新到旧匹配等效记录后再取整条文档
+        const batchSize = 2000
+        for (let offset = 0; ; offset += batchSize) {
+            const rows = await collection
+                .find({}, { projection: { _id: 1 }, collation: { locale: 'simple' }, sort: newestMessageSort })
+                .skip(offset)
+                .limit(batchSize)
+                .toArray()
+            if (!rows.length) return null
+            const matched = rows.find((row) => messageIdsEquivalent(row._id, messageId))
+            if (matched) {
+                return (await collection.findOne(this.messageIdQuery(matched._id))) || null
+            }
+            if (rows.length < batchSize) return null
+        }
     }
 
     getMessage(roomId: number, messageId: string): Promise<Message> {
