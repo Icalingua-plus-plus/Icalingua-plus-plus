@@ -592,6 +592,26 @@
                                 @change="updateSetting('bridgeLocalDatabaseSync', $event)"
                             />
                         </div>
+                        <div class="setting-row" v-if="settings.adapter === 'socketIo'">
+                            <div class="setting-copy">
+                                <strong>通过 Bridge 同步表情包</strong>
+                                <span>开启后与 Bridge 双向同步本地表情目录</span>
+                            </div>
+                            <div class="path-actions">
+                                <el-button
+                                    v-if="settings.bridgeStickerSync && stickerSyncSupported"
+                                    size="small"
+                                    :disabled="syncingStickers"
+                                    @click="syncStickersNow"
+                                >
+                                    {{ syncingStickers ? '同步中...' : '立即同步' }}
+                                </el-button>
+                                <el-switch
+                                    :value="settings.bridgeStickerSync"
+                                    @change="updateSetting('bridgeStickerSync', $event)"
+                                />
+                            </div>
+                        </div>
                     </div>
 
                     <div class="settings-card">
@@ -843,6 +863,8 @@ export default {
             debugModeEnabling: false,
             messageSearchIndexReady: false,
             messageSearchIndexAction: '',
+            stickerSyncSupported: false,
+            syncingStickers: false,
             navigation: [
                 { id: 'general', label: '通用', description: '启动与操作', icon: 'el-icon-setting' },
                 { id: 'appearance', label: '界面', description: '主题与窗口', icon: 'el-icon-monitor' },
@@ -901,17 +923,19 @@ export default {
     async created() {
         this.lifecycleScope = createRendererLifecycleScope()
         document.title = '设置中心'
-        const [settings, buildInfo, storePath, messageSearchIndexReady] = await Promise.all([
+        const [settings, buildInfo, storePath, messageSearchIndexReady, stickerSyncStatus] = await Promise.all([
             ipc.getSettings(),
             ipc.getBuildInfo(),
             ipc.getStorePath(),
             ipc.isMessageSearchIndexReady(),
+            ipc.getStickerSyncStatus(),
         ])
         this.settings = settings
         this.version = buildInfo.version
         this.isProduction = buildInfo.isProduction
         this.storePath = storePath
         this.messageSearchIndexReady = messageSearchIndexReady
+        this.stickerSyncSupported = stickerSyncStatus?.supported === true
         themes.$$DON_CALL$$fetchThemes(storePath)
         this.themeOptions = ['auto', ...themes.getThemeList()]
     },
@@ -956,9 +980,35 @@ export default {
             this.settings[key] = value
             try {
                 await ipc.updateSettings({ [key]: value })
+                if (key === 'bridgeStickerSync') {
+                    const status = await ipc.getStickerSyncStatus()
+                    this.stickerSyncSupported = status?.supported === true
+                }
             } catch (error) {
                 this.settings[key] = previous
                 this.$message.error('设置保存失败：' + (error.message || error))
+            }
+        },
+        async syncStickersNow() {
+            if (this.syncingStickers) return
+            this.syncingStickers = true
+            try {
+                const res = await ipc.syncStickersNow()
+                if (!res?.ok) {
+                    this.$message.error('表情包同步失败：' + (res?.error || '未知错误'))
+                } else {
+                    const parts = [
+                        res.uploaded ? `上传 ${res.uploaded}` : '',
+                        res.downloaded ? `下载 ${res.downloaded}` : '',
+                        res.deletedLocal ? `删除本地 ${res.deletedLocal}` : '',
+                        res.deletedRemote ? `删除远端 ${res.deletedRemote}` : '',
+                    ].filter(Boolean)
+                    this.$message.success(parts.length ? `表情包同步完成（${parts.join('，')}）` : '表情包已是最新')
+                }
+            } catch (error) {
+                this.$message.error('表情包同步失败：' + (error.message || error))
+            } finally {
+                this.syncingStickers = false
             }
         },
         async handleVersionClick() {

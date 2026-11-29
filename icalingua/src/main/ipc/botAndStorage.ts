@@ -109,6 +109,19 @@ export const migrateLegacyAtMessages = async () => {
     await adapter?.migrateLegacyAtMessages?.()
 }
 
+export const canSyncStickers = () => adapter?.canSyncStickers?.() === true
+
+export const setBridgeStickerSyncEnabled = (enabled: boolean) => {
+    adapter?.setBridgeStickerSyncEnabled?.(enabled)
+}
+
+export const syncStickersNow = async () => {
+    if (!adapter?.syncStickersNow) {
+        return { ok: false, error: '当前适配器不支持 Bridge 表情包同步' }
+    }
+    return await adapter.syncStickersNow()
+}
+
 export const fetchLatestHistory = (roomId: number) => {
     let buffer: Buffer
     let uid = roomId

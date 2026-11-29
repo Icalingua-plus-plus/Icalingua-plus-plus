@@ -469,5 +469,18 @@ const ipc = {
     clearChatWindowUnread(roomId: number) {
         ipcRenderer.send('clearChatWindowUnread', roomId)
     },
+    async getStickerSyncStatus(): Promise<{ supported: boolean }> {
+        return await ipcRenderer.invoke('getStickerSyncStatus')
+    },
+    async syncStickersNow(): Promise<{
+        ok: boolean
+        uploaded?: number
+        downloaded?: number
+        deletedLocal?: number
+        deletedRemote?: number
+        error?: string
+    }> {
+        return await ipcRenderer.invoke('syncStickersNow')
+    },
 }
 export default ipc

@@ -16,6 +16,8 @@ import type { MessageReactionRequest } from '@icalingua/types/Message'
 import type oicqAdapter from '../adapters/oicqAdapter'
 import gfsTokenManager from '../utils/gfsTokenManager'
 import sendImgTokenManager from '../utils/sendImgTokenManager'
+import { getStickerSyncManager } from '../utils/stickerSyncManager'
+import { config } from '../providers/configManager'
 import { deleteUploadedFile, getUploadedFilePath, requestUpload, uploadFile } from '../utils/uploadFileManager'
 
 const isMessagePaginationValid = (page: MessagePagination): boolean =>
@@ -442,11 +444,66 @@ export default (io: Server, socket: Socket, adapter: typeof oicqAdapter) => {
         flashUploadTasks.delete(task_id)
         for (const [id, item] of flashUploadTickets) if (item.task_id === task_id) flashUploadTickets.delete(id)
     }
+    const stickerSync = getStickerSyncManager(config.stickerSyncDir)
     socket.on('disconnect', () => {
         flashUploadsClosed = true
         flashUploadTasks.clear()
         flashUploadTickets.clear()
+        stickerSync.revokeSocketTokens(socket.id)
     })
+    socket.on(
+        'stickerSync:requestToken',
+        (resolve?: (res: { ok: boolean; token?: string; error?: string }) => void) => {
+            if (typeof resolve !== 'function') return
+            try {
+                resolve({ ok: true, token: stickerSync.issueToken(socket.id) })
+            } catch (error) {
+                resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
+    socket.on('stickerSync:manifest', async (resolve?: (res: any) => void) => {
+        if (typeof resolve !== 'function') return
+        try {
+            const manifest = await stickerSync.getManifest()
+            resolve({ ok: true, ...manifest })
+        } catch (error) {
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
+        }
+    })
+    socket.on(
+        'stickerSync:mkdir',
+        async (
+            payload: { dirs?: string[] } | undefined,
+            resolve?: (res: { ok: boolean; revision?: number; error?: string }) => void,
+        ) => {
+            if (typeof resolve !== 'function') return
+            try {
+                const dirs = Array.isArray(payload?.dirs) ? payload.dirs : []
+                const revision = await stickerSync.createDirs(dirs, socket.id)
+                resolve({ ok: true, revision })
+            } catch (error) {
+                resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
+    socket.on(
+        'stickerSync:delete',
+        async (
+            payload: { paths?: string[]; dirs?: string[] } | undefined,
+            resolve?: (res: { ok: boolean; revision?: number; error?: string }) => void,
+        ) => {
+            if (typeof resolve !== 'function') return
+            try {
+                const paths = Array.isArray(payload?.paths) ? payload.paths : []
+                const dirs = Array.isArray(payload?.dirs) ? payload.dirs : []
+                const revision = await stickerSync.deleteEntries(paths, dirs, socket.id)
+                resolve({ ok: true, revision })
+            } catch (error) {
+                resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
     socket.on(
         'flashTransferRequest',
         async (request: FlashTransferRequest, resolve?: (value: FlashTransferResponse) => void) => {

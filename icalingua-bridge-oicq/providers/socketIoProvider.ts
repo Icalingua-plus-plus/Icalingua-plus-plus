@@ -9,6 +9,7 @@ import { app, initExpress } from './expressProvider'
 import { version, protocolVersion } from '../package.json'
 import registerFileMgrHandler from '../handlers/registerFileMgrHandler'
 import gfsTokenManager from '../utils/gfsTokenManager'
+import { getStickerSyncManager } from '../utils/stickerSyncManager'
 import fs from 'fs'
 import type oicqAdapter from '../adapters/oicqAdapter'
 import DatabaseUpgradeProgress from '@icalingua/types/DatabaseUpgradeProgress'
@@ -39,6 +40,10 @@ let latestDatabaseUpgradeProgress: DatabaseUpgradeProgress = {
 export const init = (adapter: typeof oicqAdapter) => {
     console.log('initExpress')
     initExpress(adapter)
+    getStickerSyncManager(config.stickerSyncDir).setBroadcastHandler((revision, sourceSocketId) => {
+        const target = sourceSocketId ? io.to('authed').except(sourceSocketId) : io.to('authed')
+        target.emit('stickerSyncUpdated', { revision })
+    })
     io.on('connection', (socket) => {
         console.log('new client connected')
         // 客户端对每个连接的随机 challenge 用私钥签名
@@ -63,7 +68,7 @@ export const init = (adapter: typeof oicqAdapter) => {
                             console.log('客户端验证成功')
                             socket.join(supportsRoomSettings === true ? ['authed', roomSettingsClients] : 'authed')
                             registerSocketHandlers(io, socket, adapter)
-                            socket.emit('authSucceed', { searchCursor: true, historyCursor: true })
+                            socket.emit('authSucceed', { searchCursor: true, historyCursor: true, stickerSync: true })
                             socket.emit('dbUpgradeProgress', latestDatabaseUpgradeProgress)
                             if (adapter.loggedIn) {
                                 void adapter

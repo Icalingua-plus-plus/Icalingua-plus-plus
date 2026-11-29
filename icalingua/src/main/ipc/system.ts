@@ -25,7 +25,7 @@ import { showMakeForwardDebugWindow, updateAppMenu } from './menuManager'
 import { getDefaultDownloadPath } from './downloadManager'
 import openImage from './openImage'
 import { openVideo } from '../utils/videoWindows'
-import { getMsgNewURL } from './botAndStorage'
+import { canSyncStickers, getMsgNewURL, setBridgeStickerSyncEnabled, syncStickersNow } from './botAndStorage'
 
 ipcMain.handle('getVersion', () => version.version)
 ipcMain.handle('getBuildInfo', () => ({ version: version.version, isProduction: version.isProduction }))
@@ -112,6 +112,7 @@ const SETTINGS_BOOLEAN_KEYS = new Set([
     'fetchHistoryOnChatOpen',
     'fetchHistoryOnStart',
     'bridgeLocalDatabaseSync',
+    'bridgeStickerSync',
     'silentFetchHistory',
     'showAppMenu',
 ])
@@ -232,8 +233,14 @@ ipcMain.handle('updateSettings', async (event, patch: Record<string, any>) => {
         await updateTrayMenu()
     }
     if (changed.has('removeGroupNameEmotes')) await updateTrayIcon()
+    if (changed.has('bridgeStickerSync')) setBridgeStickerSyncEnabled(config.bridgeStickerSync)
     return config
 })
+
+ipcMain.handle('getStickerSyncStatus', () => ({
+    supported: canSyncStickers(),
+}))
+ipcMain.handle('syncStickersNow', async () => await syncStickersNow())
 
 ipcMain.handle('chooseDownloadPath', (event) => {
     const senderWindow = BrowserWindow.fromWebContents(event.sender)

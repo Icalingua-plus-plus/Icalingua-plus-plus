@@ -67,6 +67,8 @@ import removeGroupNameEmotes from '../../utils/removeGroupNameEmotes'
 import { spacingNotification } from '../../utils/panguSpacing'
 import crypto from 'crypto'
 import si from 'systeminformation'
+import { getStickersDir } from '../utils/stickerGroups'
+import { StickerSyncController } from '../utils/stickerSyncEngine'
 
 // 这是所对应服务端协议的版本号，如果协议有变动比如说调整了 API 才会更改。
 // 如果只是功能上的变动的话就不会改这个版本号，混用协议版本相同的服务端完全没有问题
@@ -92,8 +94,29 @@ let localStorageClosePromise: Promise<void>
 let remoteMessageSearchIndexReady = false
 let remoteSupportsSearchCursor = false
 let remoteSupportsHistoryCursor = false
+let remoteSupportsStickerSync = false
+let stickerSyncController: StickerSyncController | null = null
 const FETCH_MESSAGES_BY_SENDER_TIMEOUT = 30_000
 const readRoomState = { unreadCount: 0, at: false, atMessageId: null }
+
+const ensureStickerSyncController = () => {
+    if (!stickerSyncController) {
+        stickerSyncController = new StickerSyncController(
+            getStickersDir(),
+            path.join(app.getPath('userData'), 'sticker_sync_baseline.json'),
+        )
+    }
+    return stickerSyncController
+}
+
+const syncStickerControllerConfig = () => {
+    ensureStickerSyncController().configure({
+        enabled: getConfig().bridgeStickerSync === true,
+        socket: socket?.connected ? socket : null,
+        serverUrl: getConfig().server || '',
+        supported: remoteSupportsStickerSync,
+    })
+}
 
 const hasUnread = (room: Room) => !!(room.unreadCount || room.at || room.atMessageId)
 
@@ -224,6 +247,11 @@ const attachSocketEvents = () => {
         sendDatabaseUpgradeProgress({ active: false, step: 0, total: 0, message: '' }, 'bridge')
         void updateAppMenu()
     })
+    socket.on('stickerSyncUpdated', () => {
+        if (getConfig().bridgeStickerSync && remoteSupportsStickerSync) {
+            ensureStickerSyncController().scheduleSync(200)
+        }
+    })
     socket.on('dbUpgradeProgress', (progress: DatabaseUpgradeProgress) => {
         remoteMessageSearchIndexReady = !progress.active
         sendDatabaseUpgradeProgress(progress, 'bridge')
@@ -280,6 +308,10 @@ const attachSocketEvents = () => {
             updateCheck: getConfig().updateCheck,
         }
         if (getConfig().bridgeLocalDatabaseSync) ensureLocalStorage(data.uin)
+        syncStickerControllerConfig()
+        if (getConfig().bridgeStickerSync && remoteSupportsStickerSync) {
+            ensureStickerSyncController().scheduleSync(300)
+        }
         if (!loggedIn) {
             loggedIn = true
             await loadMainWindow()
@@ -880,10 +912,15 @@ const adapter: Adapter = {
                 socket.emit('auth', signature, 'main', true)
                 console.log('已向服务端提交身份验证')
             })
-            socket.on('authSucceed', (capabilities?: { searchCursor?: boolean; historyCursor?: boolean }) => {
-                remoteSupportsSearchCursor = capabilities?.searchCursor === true
-                remoteSupportsHistoryCursor = capabilities?.historyCursor === true
-            })
+            socket.on(
+                'authSucceed',
+                (capabilities?: { searchCursor?: boolean; historyCursor?: boolean; stickerSync?: boolean }) => {
+                    remoteSupportsSearchCursor = capabilities?.searchCursor === true
+                    remoteSupportsHistoryCursor = capabilities?.historyCursor === true
+                    remoteSupportsStickerSync = capabilities?.stickerSync === true
+                    syncStickerControllerConfig()
+                },
+            )
             socket.once('authSucceed', () => {
                 retryAuthAfterVersionPrompt = false
                 authFailedDuringVersionPrompt = false
@@ -905,6 +942,8 @@ const adapter: Adapter = {
             socket.on('disconnect', () => {
                 remoteSupportsSearchCursor = false
                 remoteSupportsHistoryCursor = false
+                remoteSupportsStickerSync = false
+                syncStickerControllerConfig()
                 if (versionPromptActive) authFailedDuringVersionPrompt = true
             })
         }
@@ -1057,6 +1096,7 @@ const adapter: Adapter = {
         })
     },
     logOut() {
+        stickerSyncController?.stop()
         socket?.disconnect()
         return closeLocalStorage()
     },
@@ -1359,6 +1399,17 @@ const adapter: Adapter = {
         return new Promise((resolve, reject) => {
             socket.emit('getPrivateFileUrl', fileId, resolve)
         })
+    },
+    canSyncStickers: () => !!socket?.connected && remoteSupportsStickerSync,
+    setBridgeStickerSyncEnabled(enabled: boolean) {
+        syncStickerControllerConfig()
+        if (enabled && socket?.connected && remoteSupportsStickerSync) {
+            ensureStickerSyncController().scheduleSync(100)
+        }
+    },
+    async syncStickersNow() {
+        syncStickerControllerConfig()
+        return await ensureStickerSyncController().syncNow()
     },
 }
 

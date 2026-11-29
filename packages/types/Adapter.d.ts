@@ -278,4 +278,17 @@ export default interface Adapter {
     setSelfSignature?(signature: string): Promise<SelfProfileActionResult>
 
     setSelfAvatar?(file: Buffer | string): Promise<SelfProfileActionResult>
+
+    canSyncStickers?(): boolean
+
+    syncStickersNow?(): Promise<{
+        ok: boolean
+        uploaded?: number
+        downloaded?: number
+        deletedLocal?: number
+        deletedRemote?: number
+        error?: string
+    }>
+
+    setBridgeStickerSyncEnabled?(enabled: boolean): void
 }

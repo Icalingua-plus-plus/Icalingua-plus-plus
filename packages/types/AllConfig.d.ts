@@ -62,6 +62,7 @@ type AllConfig = {
     stickerPanelHeight: number
     compressImages: boolean
     bridgeLocalDatabaseSync: boolean
+    bridgeStickerSync: boolean
     downloadPath: string
 }
 
