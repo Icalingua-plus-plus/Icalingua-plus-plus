@@ -35,3 +35,17 @@ export function inferNotifyMode(room: { roomId: number; notifyMode?: number; pri
     }
     return NOTIFY_MODE_NOTIFY
 }
+
+export function priorityToNotifyMode(priority: number, currentNotifyMode?: number): RoomNotifyMode {
+    if (priority <= 1) {
+        if (
+            currentNotifyMode === NOTIFY_MODE_GROUP_ASSISTANT ||
+            currentNotifyMode === NOTIFY_MODE_BLOCK ||
+            currentNotifyMode === NOTIFY_MODE_RECEIVE_NO_NOTIFY
+        ) {
+            return currentNotifyMode
+        }
+        return NOTIFY_MODE_RECEIVE_NO_NOTIFY
+    }
+    return NOTIFY_MODE_NOTIFY
+}

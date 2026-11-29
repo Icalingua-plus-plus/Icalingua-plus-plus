@@ -10,7 +10,8 @@ import { SelfProfileActionResult, SelfProfileResponse } from '@icalingua/types/S
 import { broadcast, broadcastDatabaseUpgradeProgress } from '../providers/socketIoProvider'
 import MilkyClient, { IncomingMessage } from '../clients/MilkyClient'
 import Room, { RoomNotifyMode } from '@icalingua/types/Room'
-import { inferNotifyMode, normalizeNotifyMode, notifyModeToPriority } from '../utils/notifyMode'
+import { inferNotifyMode, normalizeNotifyMode, notifyModeToPriority, priorityToNotifyMode } from '../utils/notifyMode'
+import { cleanProfileText } from '../utils/cleanProfileText'
 import axios from 'axios'
 import ChatGroup from '@icalingua/types/ChatGroup'
 import clients from '../utils/clients'
@@ -52,14 +53,6 @@ import { deleteUploadedFile, getUploadedFileUri, getUploadedFileName, getTempDir
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
-
-const cleanProfileText = (val: unknown): string => {
-    if (typeof val !== 'string') return ''
-    const trimmed = val.trim()
-    const lower = trimmed.toLowerCase()
-    if (!trimmed || lower === 'unknown' || lower === 'null') return ''
-    return trimmed
-}
 
 let bot: MilkyClient
 let loginForm: LoginForm
@@ -1676,12 +1669,7 @@ const adapter: typeof oicqAdapter = {
         }
     },
     async setGroupNick(group: number, nick: string): Promise<{ ok: boolean; error?: string }> {
-        try {
-            await bot.setGroupMemberCard(group, uin, typeof nick === 'string' ? nick : '')
-            return { ok: true }
-        } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
-        }
+        return adapter.setGroupCard(group, uin, nick)
     },
     async setGroupCard(gin: number, memberUin: number, card: string): Promise<{ ok: boolean; error?: string }> {
         try {
@@ -2057,7 +2045,9 @@ const adapter: typeof oicqAdapter = {
         await clients.refreshChatGroups(storage)
     },
     async setRoomPriority(roomId: number, priority: 1 | 2 | 3 | 4 | 5) {
-        await clients.updateRoomSettings(storage, roomId, { priority })
+        const room = await storage.getRoom(roomId)
+        const notifyMode = priorityToNotifyMode(priority, room?.notifyMode)
+        await clients.updateRoomSettings(storage, roomId, { priority, notifyMode })
     },
     async setRoomNotifyMode(roomId: number, notifyMode: RoomNotifyMode) {
         const isGroup = roomId < 0
@@ -2595,7 +2585,8 @@ const adapter: typeof oicqAdapter = {
             } else if (/^(https?:|file:|base64:)\/\//i.test(file)) {
                 uri = file
             } else {
-                uri = `base64://${fs.readFileSync(file).toString('base64')}`
+                const buf = await fs.promises.readFile(file)
+                uri = `base64://${buf.toString('base64')}`
             }
             await bot.setAvatar(uri)
             return { ok: true }

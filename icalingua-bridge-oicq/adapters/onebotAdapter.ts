@@ -8,7 +8,8 @@ import SQLStorageProvider from '@icalingua/storage-providers/SQLStorageProvider'
 import { broadcast, broadcastDatabaseUpgradeProgress } from '../providers/socketIoProvider'
 import OnebotClient, { GroupMessage } from '../clients/OnebotClient'
 import Room, { RoomNotifyMode } from '@icalingua/types/Room'
-import { inferNotifyMode, normalizeNotifyMode, notifyModeToPriority } from '../utils/notifyMode'
+import { inferNotifyMode, normalizeNotifyMode, notifyModeToPriority, priorityToNotifyMode } from '../utils/notifyMode'
+import { cleanProfileText } from '../utils/cleanProfileText'
 import ChatGroup from '@icalingua/types/ChatGroup'
 import { FavoriteRequest, FavoriteResponse } from '@icalingua/types/Favorites'
 import { SelfProfileActionResult, SelfProfileResponse } from '@icalingua/types/SelfProfile'
@@ -51,14 +52,6 @@ import md5 from 'md5'
 import path from 'path'
 import fsP from 'fs/promises'
 import { deleteUploadedFile, getUploadedFilePath, getUploadedFileName } from '../utils/uploadFileManager'
-
-const cleanProfileText = (val: unknown): string => {
-    if (typeof val !== 'string') return ''
-    const trimmed = val.trim()
-    const lower = trimmed.toLowerCase()
-    if (!trimmed || lower === 'unknown' || lower === 'null') return ''
-    return trimmed
-}
 
 let bot: OnebotClient
 let loginForm: LoginForm
@@ -827,14 +820,34 @@ const adapter: typeof oicqAdapter = {
             retcode: 0,
         }
     },
-    async handleRequest(type: 'friend' | 'group', flag: string, accept: boolean = true) {
-        switch (type) {
-            case 'friend':
-                await bot.setFriendAddRequest(flag, accept)
-                break
-            case 'group':
-                await bot.setGroupAddRequest(flag, accept)
-                break
+    async handleRequest(
+        type: 'friend' | 'group',
+        flag: string,
+        accept: boolean = true,
+        cb?: (res: { ok: boolean; error?: string }) => void,
+    ) {
+        const ack = typeof cb === 'function' ? cb : undefined
+        try {
+            switch (type) {
+                case 'friend':
+                    await bot.setFriendAddRequest(flag, accept)
+                    break
+                case 'group':
+                    await bot.setGroupAddRequest(flag, accept)
+                    break
+                default: {
+                    const errMsg = `未知请求类型: ${type}`
+                    clients.messageError(`处理验证请求失败：${errMsg}`)
+                    ack?.({ ok: false, error: errMsg })
+                    return null
+                }
+            }
+            ack?.({ ok: true })
+        } catch (e: any) {
+            const errMsg = String(e?.message || e)
+            console.error('handleRequest error:', type, flag, accept, e)
+            clients.messageError(`处理验证请求失败：${errMsg}`)
+            ack?.({ ok: false, error: errMsg })
         }
         return null
     },
@@ -1284,8 +1297,8 @@ const adapter: typeof oicqAdapter = {
     async getGroupMemberInfo(group: number, member: number, noCache: boolean, resolve) {
         resolve(await adapter._getGroupMemberInfo(group, member, noCache))
     },
-    setGroupNick(group: number, nick: string) {
-        bot.setGroupCard(group, uin, nick)
+    async setGroupNick(group: number, nick: string): Promise<{ ok: boolean; error?: string }> {
+        return adapter.setGroupCard(group, uin, nick)
     },
     async getGroupMembers(group: number, resolve) {
         try {
@@ -1822,7 +1835,9 @@ const adapter: typeof oicqAdapter = {
         await clients.refreshChatGroups(storage)
     },
     async setRoomPriority(roomId: number, priority: 1 | 2 | 3 | 4 | 5) {
-        await clients.updateRoomSettings(storage, roomId, { priority })
+        const room = await storage.getRoom(roomId)
+        const notifyMode = priorityToNotifyMode(priority, room?.notifyMode)
+        await clients.updateRoomSettings(storage, roomId, { priority, notifyMode })
     },
     async setRoomNotifyMode(roomId: number, notifyMode: RoomNotifyMode) {
         const isGroup = roomId < 0

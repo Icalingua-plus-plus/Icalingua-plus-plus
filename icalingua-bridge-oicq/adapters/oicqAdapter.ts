@@ -98,7 +98,8 @@ import ChatGroup from '@icalingua/types/ChatGroup'
 import SpecialFeature from '@icalingua/types/SpecialFeature'
 import formatDuration from '../utils/formatDuration'
 import { deleteUploadedFile, getUploadedFilePath, getUploadedFileName } from '../utils/uploadFileManager'
-import { inferNotifyMode, normalizeNotifyMode, notifyModeToPriority } from '../utils/notifyMode'
+import { cleanProfileText } from '../utils/cleanProfileText'
+import { inferNotifyMode, normalizeNotifyMode, notifyModeToPriority, priorityToNotifyMode } from '../utils/notifyMode'
 import { encodeAudioBufferToSilk } from '../utils/silkEncode'
 import md5 from 'md5'
 
@@ -126,6 +127,27 @@ const isValidOicqMessageId = (messageId: unknown): messageId is string => {
     return len === 17 || len === 21
 }
 
+const assertOicqRet = (ret: any, fallbackMessage: string) => {
+    if (ret && typeof ret === 'object' && (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))) {
+        throw new Error(ret.error?.message || `${fallbackMessage} (${ret.retcode})`)
+    }
+}
+
+const sendOnlineState = (target?: Socket) => {
+    clients.sendOnlineData(
+        {
+            online: bot.isOnline(),
+            canSearchEmoticons: typeof bot.searchEmoticons === 'function',
+            canSetMessageReaction: true,
+            nick: bot.nickname,
+            uin: bot.uin,
+            sysInfo: getSysInfo(),
+            bkn: bot.bkn,
+        },
+        target,
+    )
+}
+
 // 群成员信息缓存
 const MEMBER_CACHE_TTL = 5 * 60 * 1000 // 5分钟
 const memberInfoCache = new Map<string, { info: MemberInfo; timestamp: number }>()
@@ -133,26 +155,33 @@ const groupMsgMaskCache = new Map<number, RoomNotifyMode>()
 
 const fetchQQGroupMsgMasks = async (): Promise<Map<number, RoomNotifyMode>> => {
     if (!bot || !bot.isOnline()) return new Map()
-    const GetTroopListReqV2Simplify = jce.encodeStruct([bot.uin, 0, null, [], 1, 8, 0, 1, 1])
-    const extra = {
-        req_id: ((bot as any).seq_id || 0) + 1,
-        service: 'mqq.IMService.FriendListServiceServantObj',
-        method: 'GetTroopListReqV2Simplify',
-    }
-    const body = jce.encodeWrapper({ GetTroopListReqV2Simplify }, extra)
-    const blob = await bot.sendUni('friendlist.GetTroopListReqV2', body, 10)
-    const nested = jce.decode(blob)
     const masks = new Map<number, RoomNotifyMode>()
-    const list = Array.isArray(nested?.[5]) ? nested[5] : []
-    for (const v of list) {
-        const groupId = Number(v?.[1])
-        const rawMask = Number(v?.[30])
-        if (!Number.isFinite(groupId) || groupId <= 0) continue
-        const mode = normalizeNotifyMode(rawMask, true)
-        if (mode !== undefined) {
-            masks.set(groupId, mode)
-            groupMsgMaskCache.set(groupId, mode)
+    let cookie: Buffer | null = null
+    const maxPages = 20
+    for (let page = 0; page < maxPages; page++) {
+        const GetTroopListReqV2Simplify = jce.encodeStruct([bot.uin, 0, cookie, [], 1, 8, 0, 1, 1], undefined)
+        const extra = {
+            req_id: ((bot as any).seq_id || 0) + 1,
+            service: 'mqq.IMService.FriendListServiceServantObj',
+            method: 'GetTroopListReqV2Simplify',
         }
+        const body = jce.encodeWrapper({ GetTroopListReqV2Simplify }, extra as any)
+        const blob = await bot.sendUni('friendlist.GetTroopListReqV2', body, 10)
+        const nested = jce.decode(blob)
+        const list = Array.isArray(nested?.[5]) ? nested[5] : []
+        for (const v of list) {
+            const groupId = Number(v?.[1])
+            const rawMask = Number(v?.[30])
+            if (!Number.isFinite(groupId) || groupId <= 0) continue
+            const mode = normalizeNotifyMode(rawMask, true)
+            if (mode !== undefined) {
+                masks.set(groupId, mode)
+                groupMsgMaskCache.set(groupId, mode)
+            }
+        }
+        const nextCookie = nested?.[6]
+        if (!Buffer.isBuffer(nextCookie) || nextCookie.length === 0) break
+        cookie = nextCookie
     }
     return masks
 }
@@ -192,14 +221,6 @@ const syncQQNotificationSettings = async (): Promise<{ ok: boolean; syncedGroups
         console.error('同步 QQ 通知设置失败:', error)
         return { ok: false, syncedGroups: 0, error: error instanceof Error ? error.message : String(error) }
     }
-}
-
-const cleanProfileText = (val: unknown): string => {
-    if (typeof val !== 'string') return ''
-    const trimmed = val.trim()
-    const lower = trimmed.toLowerCase()
-    if (!trimmed || lower === 'unknown' || lower === 'null') return ''
-    return trimmed
 }
 
 const toPbArray = (val: any): any[] => (Array.isArray(val) ? val : val ? [val] : [])
@@ -348,7 +369,7 @@ const eventHandlers = {
             }
             // create room
             room = createRoom(roomId, roomName)
-            if (groupId) {
+            if (groupId && config.autoSyncNotificationSettings === true) {
                 const initialMode = groupMsgMaskCache.get(groupId) ?? ((data as GroupMessageEventData).block ? 3 : 1)
                 room.notifyMode = initialMode
                 room.priority = notifyModeToPriority(initialMode, true)
@@ -1124,7 +1145,10 @@ const loginHandlers = {
         }
         console.log('上线成功')
         void adapter.sendOnlineData().catch((error) => console.error('发送上线数据失败:', error))
-        void syncQQNotificationSettings()
+        // 默认关闭自动同步，避免每次重连覆写用户本地的群通知优先级与模式配置
+        if (config.autoSyncNotificationSettings === true) {
+            void syncQQNotificationSettings()
+        }
         if (loginForm.onlineStatus) {
             void bot.setOnlineStatus(loginForm.onlineStatus).catch((error) => console.error('设置在线状态失败:', error))
         }
@@ -1348,13 +1372,7 @@ const adapter = {
     async setGroupKick(gin: number, uin: number, rejectAddRequest = false): Promise<{ ok: boolean; error?: string }> {
         try {
             const ret: any = await bot.setGroupKick(gin, uin, Boolean(rejectAddRequest))
-            if (
-                ret &&
-                typeof ret === 'object' &&
-                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
-            ) {
-                throw new Error(ret.error?.message || `移出群成员失败 (${ret.retcode})`)
-            }
+            assertOicqRet(ret, '移出群成员失败')
             return { ok: true }
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -1363,13 +1381,7 @@ const adapter = {
     async setGroupLeave(gin: number, isDismiss = false): Promise<{ ok: boolean; error?: string }> {
         try {
             const ret: any = await bot.setGroupLeave(gin, Boolean(isDismiss))
-            if (
-                ret &&
-                typeof ret === 'object' &&
-                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
-            ) {
-                throw new Error(ret.error?.message || `退群/解散失败 (${ret.retcode})`)
-            }
+            assertOicqRet(ret, '退群/解散失败')
             return { ok: true }
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -1379,13 +1391,7 @@ const adapter = {
         try {
             const ret: any =
                 uin === 0 ? await bot.setGroupWholeBan(gin, duration > 0) : await bot.setGroupBan(gin, uin, duration)
-            if (
-                ret &&
-                typeof ret === 'object' &&
-                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
-            ) {
-                throw new Error(ret.error?.message || `禁言操作失败 (${ret.retcode})`)
-            }
+            assertOicqRet(ret, '禁言操作失败')
             return { ok: true }
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -1394,13 +1400,7 @@ const adapter = {
     async setGroupCard(gin: number, uin: number, card: string): Promise<{ ok: boolean; error?: string }> {
         try {
             const ret: any = await bot.setGroupCard(gin, uin, typeof card === 'string' ? card : '')
-            if (
-                ret &&
-                typeof ret === 'object' &&
-                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
-            ) {
-                throw new Error(ret.error?.message || `修改群名片失败 (${ret.retcode})`)
-            }
+            assertOicqRet(ret, '修改群名片失败')
             return { ok: true }
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -1413,13 +1413,7 @@ const adapter = {
                 return { ok: false, error: '当前协议库不支持设置管理员' }
             }
             const ret: any = await client.setGroupAdmin(gin, uin, Boolean(enable))
-            if (
-                ret &&
-                typeof ret === 'object' &&
-                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
-            ) {
-                throw new Error(ret.error?.message || `设置管理员失败 (${ret.retcode})`)
-            }
+            assertOicqRet(ret, '设置管理员失败')
             return { ok: true }
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -1442,13 +1436,7 @@ const adapter = {
                 typeof title === 'string' ? title : '',
                 duration,
             )
-            if (
-                ret &&
-                typeof ret === 'object' &&
-                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
-            ) {
-                throw new Error(ret.error?.message || `设置专属头衔失败 (${ret.retcode})`)
-            }
+            assertOicqRet(ret, '设置专属头衔失败')
             return { ok: true }
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -1463,13 +1451,7 @@ const adapter = {
                 return { ok: false, error: '当前协议库不支持修改群名称' }
             }
             const ret: any = await client.setGroupName(gin, clean)
-            if (
-                ret &&
-                typeof ret === 'object' &&
-                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
-            ) {
-                throw new Error(ret.error?.message || `修改群名称失败 (${ret.retcode})`)
-            }
+            assertOicqRet(ret, '修改群名称失败')
             return { ok: true }
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -1485,12 +1467,16 @@ const adapter = {
         try {
             let seqid = 0
             let random = 0
+            const parsed = isValidOicqMessageId(messageId) ? Buffer.from(messageId.trim(), 'base64') : null
             if (typeof msgSeq === 'number' && Number.isFinite(msgSeq) && msgSeq > 0) {
                 seqid = Math.trunc(msgSeq)
-                random = typeof msgRandom === 'number' && Number.isFinite(msgRandom) ? Math.trunc(msgRandom) : 0
+                if (typeof msgRandom === 'number' && Number.isFinite(msgRandom)) {
+                    random = Math.trunc(msgRandom)
+                } else if (parsed && parsed.length === 21) {
+                    random = parsed.readUInt32BE(12)
+                }
             } else {
-                const parsed = Buffer.from(String(messageId || ''), 'base64')
-                if (parsed.length < 16) {
+                if (!parsed || parsed.length !== 21) {
                     return { ok: false, error: '无法解析消息编号，无法操作精华消息' }
                 }
                 seqid = parsed.readUInt32BE(8)
@@ -1505,6 +1491,12 @@ const adapter = {
                 }),
             )
             const decoded = pb.decode(retPacket)
+            const oidbCode = Number(decoded?.[3] ?? 0)
+            if (oidbCode !== 0) {
+                const outerMsg = decoded?.[5]
+                const msg = Buffer.isBuffer(outerMsg) ? outerMsg.toString('utf8') : String(outerMsg || '')
+                return { ok: false, error: msg || `操作精华消息失败 (${oidbCode})` }
+            }
             const errField = decoded?.[4]?.[1]
             if (errField) {
                 const msg = Buffer.isBuffer(errField) ? errField.toString('utf8') : String(errField)
@@ -1587,15 +1579,14 @@ const adapter = {
             all.push({
                 ...iter.value,
                 area: cleanProfileText(iter.value.area),
-                sex: cleanProfileText(iter.value.sex),
-                level: 0,
+                sex: cleanProfileText(iter.value.sex) as MemberInfo['sex'],
             })
             iter = values.next()
         }
         resolve(all)
     },
-    setGroupNick(group: number, nick: string) {
-        bot.setGroupCard(group, bot.uin, nick)
+    async setGroupNick(group: number, nick: string): Promise<{ ok: boolean; error?: string }> {
+        return adapter.setGroupCard(group, bot.uin, nick)
     },
     async getGroupMemberInfo(group: number, member: number, noCache: boolean, resolve) {
         const res = await bot.getGroupMemberInfo(group, member, noCache)
@@ -1604,25 +1595,32 @@ const adapter = {
             resolve(null)
             return
         }
-        let realLevel = 0
-        try {
-            const body = pb.encode({ 1: group, 2: member, 3: 1, 4: 1, 5: 1 })
-            const blob = await (bot as any).sendUni('group_member_card.get_group_member_card_info', body)
-            const card = pb.decode(blob)?.[3]
-            const rawLevel = card?.[41]
-            if (typeof rawLevel === 'number') {
-                realLevel = rawLevel
-            } else if (rawLevel && typeof rawLevel === 'object') {
-                realLevel = Number(rawLevel[2] ?? rawLevel[1] ?? 0) || 0
+        let level = Number(info.level) > 0 ? Number(info.level) : 0
+        if (noCache || !level) {
+            try {
+                const body = pb.encode({ 1: group, 2: member, 3: 1, 4: 1, 5: 1 })
+                const blob = await (bot as any).sendUni('group_member_card.get_group_member_card_info', body)
+                const card = pb.decode(blob)?.[3]
+                const rawLevel = card?.[41]
+                let realLevel = 0
+                if (typeof rawLevel === 'number') {
+                    realLevel = rawLevel
+                } else if (rawLevel && typeof rawLevel === 'object') {
+                    realLevel = Number(rawLevel[2] ?? rawLevel[1] ?? 0) || 0
+                }
+                if (realLevel > 0) {
+                    level = realLevel
+                    ;(info as { level: number }).level = realLevel
+                }
+            } catch {
+                // 补充读取群聊等级失败时保留原有 level
             }
-        } catch {
-            realLevel = 0
         }
         resolve({
             ...info,
             area: cleanProfileText(info.area),
-            sex: cleanProfileText(info.sex),
-            level: realLevel > 0 ? realLevel : 0,
+            sex: cleanProfileText(info.sex) as MemberInfo['sex'],
+            level,
         })
     },
     async _getGroupMemberInfo(group: number, member: number, noCache: boolean) {
@@ -1926,7 +1924,10 @@ const adapter = {
             for (const part of splitContent) {
                 const mediaIndex = getMediaPartIndex(part)
                 if (mediaIndex !== null) {
-                    if (!(await appendMedia(mediaIndex))) return
+                    if (!(await appendMedia(mediaIndex))) {
+                        if (content) clients.addMessageText(content)
+                        return
+                    }
                     continue
                 }
                 const atInfo = at.find((e) => e.text === part)
@@ -2019,7 +2020,10 @@ const adapter = {
         }
         if (media && media.length) {
             for (let index = 0; index < media.length; index++) {
-                if (!(await appendMedia(index))) return
+                if (!(await appendMedia(index))) {
+                    if (content) clients.addMessageText(content)
+                    return
+                }
             }
         } else if (file) {
             chain.push({
@@ -2453,7 +2457,12 @@ const adapter = {
               } as any),
 
     async setRoomPriority(roomId: number, priority: 1 | 2 | 3 | 4 | 5) {
-        await clients.updateRoomSettings(storage, roomId, { priority })
+        const room = await storage.getRoom(roomId)
+        const notifyMode = priorityToNotifyMode(priority, room?.notifyMode)
+        if (roomId < 0) {
+            groupMsgMaskCache.set(-roomId, notifyMode)
+        }
+        await clients.updateRoomSettings(storage, roomId, { priority, notifyMode })
     },
     async setRoomNotifyMode(roomId: number, notifyMode: RoomNotifyMode) {
         const isGroup = roomId < 0
@@ -2828,18 +2837,7 @@ const adapter = {
         }
     },
     async sendOnlineData(target?: Socket) {
-        clients.sendOnlineData(
-            {
-                online: bot.isOnline(),
-                canSearchEmoticons: typeof bot.searchEmoticons === 'function',
-                canSetMessageReaction: true,
-                nick: bot.nickname,
-                uin: bot.uin,
-                sysInfo: getSysInfo(),
-                bkn: bot.bkn,
-            },
-            target,
-        )
+        sendOnlineState(target)
         await clients.sendRoomSnapshot(storage, target)
     },
     async getRoamingStamp(no_cache: boolean | undefined, cb) {
@@ -3046,28 +3044,31 @@ const adapter = {
 
     async getSelfProfile(): Promise<SelfProfileResponse> {
         try {
-            let res: Ret<any> | undefined
-            try {
-                res = await (bot as any).getStrangerInfo(bot.uin, true)
-            } catch {
-                res = await bot.getStrangerInfo(bot.uin)
-            }
-            const data = res?.data as any
-            let signature = data?.signature || data?.sign || data?.description || ''
-            if (!signature && typeof (bot as any).getSignature === 'function') {
-                const sigRet = await (bot as any).getSignature().catch(() => null)
-                if (typeof sigRet?.data === 'string') {
-                    signature = sigRet.data
-                } else if (typeof sigRet?.error?.code === 'string') {
-                    signature = sigRet.error.code
+            const ntProfile = await parseOidb0xfe1Profile(bot.uin)
+            let resolvedNickname = ntProfile.nickname || ''
+            let resolvedSignature = ntProfile.signature || ''
+            if (!resolvedNickname) {
+                let res: Ret<any> | undefined
+                try {
+                    res = await (bot as any).getStrangerInfo(bot.uin, true)
+                } catch {
+                    res = await bot.getStrangerInfo(bot.uin).catch(() => undefined)
+                }
+                const data = res?.data as any
+                resolvedNickname = cleanProfileText(data?.nickname) || cleanProfileText(bot.nickname)
+                if (!resolvedSignature) {
+                    resolvedSignature =
+                        cleanProfileText(data?.signature) ||
+                        cleanProfileText(data?.sign) ||
+                        cleanProfileText(data?.description)
                 }
             }
             return {
                 ok: true,
                 profile: {
                     uin: bot.uin,
-                    nickname: data?.nickname || bot.nickname || '',
-                    signature,
+                    nickname: resolvedNickname,
+                    signature: resolvedSignature,
                 },
             }
         } catch (error) {
@@ -3082,14 +3083,10 @@ const adapter = {
         if (!clean) return { ok: false, error: '昵称不能为空' }
         try {
             const ret = await (bot as any).setNickname(clean)
-            if (
-                ret &&
-                typeof ret === 'object' &&
-                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
-            ) {
-                throw new Error(ret.error?.message || `设置昵称失败 (${ret.retcode})`)
-            }
-            void adapter.sendOnlineData().catch(console.error)
+            assertOicqRet(ret, '设置昵称失败')
+            // oicq.setNickname 不会自动刷新 bot.nickname 缓存，需同步更新后再广播
+            ;(bot as any).nickname = clean
+            sendOnlineState()
             return { ok: true }
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -3107,13 +3104,7 @@ const adapter = {
             } else {
                 return { ok: false, error: '当前协议库不支持修改个性签名' }
             }
-            if (
-                ret &&
-                typeof ret === 'object' &&
-                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
-            ) {
-                throw new Error(ret.error?.message || `设置个性签名失败 (${ret.retcode})`)
-            }
+            assertOicqRet(ret, '设置个性签名失败')
             return { ok: true }
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -3121,23 +3112,27 @@ const adapter = {
     },
     async setSelfAvatar(file: Buffer | string): Promise<SelfProfileActionResult> {
         try {
-            const buf = Buffer.isBuffer(file) ? file : fs.readFileSync(file)
+            let input: Buffer | string
+            if (Buffer.isBuffer(file)) {
+                input = file
+            } else if (file.startsWith('base64://')) {
+                input = Buffer.from(file.slice('base64://'.length), 'base64')
+            } else if (/^https?:\/\//i.test(file)) {
+                input = file
+            } else {
+                const filePath = file.startsWith('file://') ? new URL(file) : file
+                input = await fs.promises.readFile(filePath)
+            }
             const client = bot as any
             let ret: any
             if (typeof client.setPortrait === 'function') {
-                ret = await client.setPortrait(buf)
+                ret = await client.setPortrait(input)
             } else if (typeof client.setAvatar === 'function') {
-                ret = await client.setAvatar(buf)
+                ret = await client.setAvatar(input)
             } else {
                 return { ok: false, error: '当前协议库不支持修改头像' }
             }
-            if (
-                ret &&
-                typeof ret === 'object' &&
-                (ret.error || ('retcode' in ret && ret.retcode !== 0 && ret.retcode !== 1))
-            ) {
-                throw new Error(ret.error?.message || `设置头像失败 (${ret.retcode})`)
-            }
+            assertOicqRet(ret, '设置头像失败')
             return { ok: true }
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : String(error) }

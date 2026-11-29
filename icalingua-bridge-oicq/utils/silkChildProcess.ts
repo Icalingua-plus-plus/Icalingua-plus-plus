@@ -5,23 +5,41 @@ type SilkChildMessage = {
     message?: string
 }
 
+const DEFAULT_SILK_CHILD_TIMEOUT_MS = 90 * 1000
+
 const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
 
-export default (scriptPath: string, payload: Serializable): Promise<void> =>
+export default (scriptPath: string, payload: Serializable, timeoutMs = DEFAULT_SILK_CHILD_TIMEOUT_MS): Promise<void> =>
     new Promise((resolve, reject) => {
         const child = fork(scriptPath)
         let settled = false
+        let timeout: NodeJS.Timeout | undefined
+
+        const clearTimer = () => {
+            if (timeout) {
+                clearTimeout(timeout)
+                timeout = undefined
+            }
+        }
 
         const resolveOnce = () => {
             if (settled) return
             settled = true
+            clearTimer()
             resolve()
         }
         const rejectOnce = (error: unknown) => {
             if (settled) return
             settled = true
+            clearTimer()
             reject(toError(error))
         }
+
+        timeout = setTimeout(() => {
+            // 防止 ffmpeg 之后 SILK WASM 编码大文件卡死，导致发消息永久挂起
+            child.kill()
+            rejectOnce(new Error(`语音处理超时（超过 ${timeoutMs / 1000} 秒）`))
+        }, timeoutMs)
 
         child.on('message', (value: unknown) => {
             if (!value || typeof value !== 'object') {

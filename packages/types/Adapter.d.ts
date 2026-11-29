@@ -202,7 +202,12 @@ export default interface Adapter {
 
     getSystemMsg(): any
 
-    handleRequest(type: 'friend' | 'group', flag: string, accept?: boolean): any
+    handleRequest(
+        type: 'friend' | 'group',
+        flag: string,
+        accept?: boolean,
+        cb?: (res: { ok: boolean; code?: number; error?: string }) => void,
+    ): any
 
     setGroupKick(gin: number, uin: number, rejectAddRequest?: boolean): any
 

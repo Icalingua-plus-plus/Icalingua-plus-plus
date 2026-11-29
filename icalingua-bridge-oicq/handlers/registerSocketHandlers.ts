@@ -179,7 +179,17 @@ export default (io: Server, socket: Socket, adapter: typeof oicqAdapter) => {
     socket.on('getRoamingStamp', adapter.getRoamingStamp)
     socket.on('getFriendsFallback', adapter.getFriendsFallback)
     socket.on('getGroupMemberInfo', adapter.getGroupMemberInfo)
-    socket.on('setGroupNick', adapter.setGroupNick)
+    socket.on(
+        'setGroupNick',
+        async (group: number, nick: string, resolve?: (res: { ok: boolean; error?: string }) => void) => {
+            try {
+                const res = await adapter.setGroupNick(group, nick)
+                resolve?.(res && typeof res === 'object' ? res : { ok: true })
+            } catch (error) {
+                resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+            }
+        },
+    )
     socket.on('getGroupMembers', adapter.getGroupMembers)
     socket.on('getSystemMsg', adapter.getSystemMsg)
     socket.on('handleRequest', adapter.handleRequest)
@@ -567,7 +577,13 @@ export default (io: Server, socket: Socket, adapter: typeof oicqAdapter) => {
         }
         try {
             if (!adapter.setSelfAvatar) throw new Error('当前 Bridge 适配器不支持修改头像')
-            const buf = fs.readFileSync(filePath)
+            const maxAvatarBytes = 10 * 1024 * 1024
+            const stat = await fs.promises.stat(filePath)
+            if (stat.size > maxAvatarBytes) {
+                resolve?.({ ok: false, error: '头像文件过大（最大支持 10MB）' })
+                return
+            }
+            const buf = await fs.promises.readFile(filePath)
             const result = await adapter.setSelfAvatar(buf)
             resolve?.(result)
         } catch (error) {
