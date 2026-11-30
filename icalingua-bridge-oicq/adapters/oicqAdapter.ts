@@ -2130,7 +2130,7 @@ const adapter = {
                     await storage.addRoom(custom_room)
                 }
                 const _message: Message = {
-                    _id: '',
+                    _id: data.data.message_id,
                     senderId: bot.uin,
                     username: 'You',
                     content: '',
@@ -2146,11 +2146,17 @@ const adapter = {
                 }
                 try {
                     await processMessage(message, _message, lastMessage, user_id)
+                    if (_message.content === '[无法处理的语音]undefined') {
+                        const regetMsg = await adapter.getMsg(data.data.message_id)
+                        if (!regetMsg.error && regetMsg.data) {
+                            _message.content = ''
+                            await processMessage(regetMsg.data.message, _message, lastMessage, user_id)
+                        }
+                    }
                 } catch (e) {
                     console.error(e)
                 }
                 custom_room.lastMessage = lastMessage
-                _message._id = data.data.message_id
                 const parsed = Buffer.from(data.data.message_id, 'base64')
                 const _time = parsed.readUInt32BE(12)
                 if (_time !== lastReceivedMessageInfo.timestamp) {

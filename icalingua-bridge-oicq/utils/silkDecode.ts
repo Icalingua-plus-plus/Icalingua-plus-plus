@@ -1,4 +1,5 @@
 import axios from 'axios'
+import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import runSilkChild from './silkChildProcess'
@@ -29,22 +30,19 @@ const getSilkChildPath = (): string => {
     return path.join(__dirname, '../static/silkchild.js')
 }
 
-export default async (url: string) => {
-    const res = await axios.get<Buffer>(url, {
-        responseType: 'arraybuffer',
-    })
-    const md5 = require('crypto').createHash('md5').update(res.data).digest('hex')
-    const Path = require('path').join(require.main ? require.main.path : process.cwd(), 'data', 'records')
-    const filePath = require('path').join(Path, md5 + '.ogg')
-    const rawFilePath = require('path').join(Path, md5)
-    if (!fs.existsSync(Path)) {
-        fs.mkdirSync(Path)
+export const silkDecodeBuffer = async (rawBuffer: Buffer): Promise<string> => {
+    const md5 = crypto.createHash('md5').update(rawBuffer).digest('hex')
+    const recordsDir = path.join(require.main ? require.main.path : process.cwd(), 'data', 'records')
+    const filePath = path.join(recordsDir, md5 + '.ogg')
+    const rawFilePath = path.join(recordsDir, md5)
+    if (!fs.existsSync(recordsDir)) {
+        fs.mkdirSync(recordsDir, { recursive: true })
     }
     if (fs.existsSync(filePath)) {
         return md5 + '.ogg'
     }
     if (!fs.existsSync(rawFilePath)) {
-        fs.writeFileSync(rawFilePath, res.data)
+        fs.writeFileSync(rawFilePath, rawBuffer)
     }
     try {
         await conventSilk(rawFilePath, filePath)
@@ -61,6 +59,13 @@ export default async (url: string) => {
     }
 
     return md5 + '.ogg'
+}
+
+export default async (url: string) => {
+    const res = await axios.get<Buffer>(url, {
+        responseType: 'arraybuffer',
+    })
+    return silkDecodeBuffer(Buffer.from(res.data))
 }
 
 const conventSilk = (rawFilePath: string, filePath: string): Promise<void> => {
