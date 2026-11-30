@@ -2129,18 +2129,29 @@ const adapter = {
                     custom_room = createRoom(user_id, roomName)
                     await storage.addRoom(custom_room)
                 }
+                const parsed = Buffer.from(data.data.message_id, 'base64')
+                const _time = parsed.readUInt32BE(12)
+                if (_time !== lastReceivedMessageInfo.timestamp) {
+                    lastReceivedMessageInfo.timestamp = _time
+                    lastReceivedMessageInfo.id = 0
+                }
+                const messageTime = _time * 1000 + lastReceivedMessageInfo.id
+                lastReceivedMessageInfo.id++
+                const messageDate = new Date(_time * 1000)
+
                 const _message: Message = {
                     _id: data.data.message_id,
                     senderId: bot.uin,
                     username: 'You',
                     content: '',
-                    timestamp: formatDate('hh:mm:ss'),
-                    date: formatDate('yyyy/MM/dd'),
+                    time: messageTime,
+                    timestamp: formatDate('hh:mm:ss', messageDate),
+                    date: formatDate('yyyy/MM/dd', messageDate),
                     files: [],
                 }
                 const lastMessage = {
                     content: '',
-                    timestamp: formatDate('hh:mm'),
+                    timestamp: formatDate('hh:mm', messageDate),
                     username: 'You',
                     userId: bot.uin,
                 }
@@ -2150,6 +2161,9 @@ const adapter = {
                         const regetMsg = await adapter.getMsg(data.data.message_id)
                         if (!regetMsg.error && regetMsg.data) {
                             _message.content = ''
+                            _message.files = []
+                            _message.file = null
+                            lastMessage.content = ''
                             await processMessage(regetMsg.data.message, _message, lastMessage, user_id)
                         }
                     }
@@ -2157,16 +2171,7 @@ const adapter = {
                     console.error(e)
                 }
                 custom_room.lastMessage = lastMessage
-                const parsed = Buffer.from(data.data.message_id, 'base64')
-                const _time = parsed.readUInt32BE(12)
-                if (_time !== lastReceivedMessageInfo.timestamp) {
-                    lastReceivedMessageInfo.timestamp = _time
-                    lastReceivedMessageInfo.id = 0
-                }
-                custom_room.utime = _time * 1000 + lastReceivedMessageInfo.id
-                _message.time = _time * 1000 + lastReceivedMessageInfo.id
-                _message.timestamp = formatDate('hh:mm:ss', new Date(_time * 1000))
-                lastReceivedMessageInfo.id++
+                custom_room.utime = messageTime
                 clients.updateRoom(custom_room)
                 clients.addMessage(custom_room.roomId, _message)
                 storage.addMessage(user_id, _message)

@@ -9,7 +9,7 @@ import mime from '../../utils/mime'
 import oicq from '../adapters/oicqAdapter'
 import { getConfig } from './configManager'
 import errorHandler from './errorHandler'
-import silkDecode from './silkDecode'
+import silkDecode, { silkDecodeBuffer } from './silkDecode'
 import logger from './winstonLogger'
 import sleep from '../../utils/sleep'
 import { encodeIcalinguaAt } from '../../utils/icalinguaAt'
@@ -55,6 +55,38 @@ const clearDecodingPlaceholderContent = (content: string) => {
     return content.split(AUDIO_DECODING_PLACEHOLDER).join('').replace(/^\n+/, '').replace(/\n+$/, '')
 }
 
+const isDecodingPlaceholderFile = (file?: Message['file'] | null) =>
+    Boolean(file && (file.name === AUDIO_DECODING_FILE || file.url === AUDIO_DECODING_FILE))
+
+const clearFailedDecodingFile = (message: Message, fileIndex: number) => {
+    if (Array.isArray(message.files)) {
+        const targetIndex = isDecodingPlaceholderFile(message.files[fileIndex])
+            ? fileIndex
+            : message.files.findIndex(isDecodingPlaceholderFile)
+        if (targetIndex !== -1) {
+            message.files.splice(targetIndex, 1)
+        }
+    }
+    if (isDecodingPlaceholderFile(message.file)) {
+        // 显式置为 null，确保客户端更新时能覆盖原有的 decoding 占位
+        message.file = message.files?.length ? message.files[message.files.length - 1] : null
+    }
+}
+
+const waitForPersistedMessage = async (completer: SilkDecodeCompleter, roomId: number, messageId: string | number) => {
+    // 等待消息落库，避免 replace 早于 insert
+    if (completer.getMessage) {
+        const deadline = Date.now() + 3000
+        while (Date.now() < deadline) {
+            const existing = await completer.getMessage(roomId, String(messageId))
+            if (existing) break
+            await sleep(20)
+        }
+    } else {
+        await sleep(50)
+    }
+}
+
 const shiftMediaOrders = (message: Message, removedLength: number) => {
     for (const file of message.files || []) {
         if (Number.isInteger(file.order)) file.order = Math.max(0, file.order - removedLength)
@@ -65,42 +97,42 @@ const shiftMediaOrders = (message: Message, removedLength: number) => {
  * 后台解码 silk，不阻塞消息入库。
  * 等消息写入 DB 后再 replace + renew，避免与 addMessage 竞态。
  */
-const scheduleAsyncSilkDecode = (roomId: number, message: Message, url: string, fileIndex: number, fid?: string) => {
+const scheduleAsyncSilkDecode = (
+    roomId: number,
+    message: Message,
+    source: string | Buffer,
+    fileIndex: number,
+    fid?: string,
+) => {
     const messageId = message._id
     if (messageId === undefined || messageId === null || messageId === '') return
+
+    const decodeAudio = () => (Buffer.isBuffer(source) ? silkDecodeBuffer(source) : silkDecode(source))
+    const errSuffix = Buffer.isBuffer(source) ? '' : '\n' + source
 
     setImmediate(async () => {
         const completer = silkDecodeCompleter
         if (!completer) {
             // 未注册 completer 时退回同步语义：至少尝试解码并改内存对象
             try {
-                const fileName = await silkDecode(url)
+                const fileName = await decodeAudio()
                 const file = buildAudioFile(fileName, fid)
                 message.file = file
                 message.files[fileIndex] = file
                 message.content = clearDecodingPlaceholderContent(message.content)
             } catch (e) {
                 errorHandler(e, true)
-                message.content = '[语音转换失败]' + getErrorMessage(e) + '\n' + url
+                clearFailedDecodingFile(message, fileIndex)
+                message.content = '[语音转换失败]' + getErrorMessage(e) + errSuffix
             }
             return
         }
 
         try {
-            const fileName = await silkDecode(url)
+            const fileName = await decodeAudio()
             const file = buildAudioFile(fileName, fid)
 
-            // 等待消息落库，避免 replace 早于 insert
-            if (completer.getMessage) {
-                const deadline = Date.now() + 3000
-                while (Date.now() < deadline) {
-                    const existing = await completer.getMessage(roomId, String(messageId))
-                    if (existing) break
-                    await sleep(20)
-                }
-            } else {
-                await sleep(50)
-            }
+            await waitForPersistedMessage(completer, roomId, messageId)
 
             message.file = file
             if (fileIndex >= 0 && fileIndex < message.files.length) {
@@ -118,8 +150,10 @@ const scheduleAsyncSilkDecode = (roomId: number, message: Message, url: string, 
             })
         } catch (e) {
             errorHandler(e, true)
-            message.content = '[语音转换失败]' + getErrorMessage(e) + '\n' + url
             try {
+                await waitForPersistedMessage(completer, roomId, messageId)
+                clearFailedDecodingFile(message, fileIndex)
+                message.content = '[语音转换失败]' + getErrorMessage(e) + errSuffix
                 await completer.replaceMessage(roomId, messageId, message)
                 completer.renewMessage(roomId, String(messageId), {
                     content: message.content,
@@ -538,8 +572,18 @@ const processMessage = async (
             case 'record': {
                 lastMessage.content = '[Audio]'
                 const recordUrl = m.data.url
-                const recordFid = typeof m.data.file === 'string' ? m.data.file : undefined
-                if (!recordUrl) {
+                const rawFile = m.data.file as unknown
+                const recordFid = typeof rawFile === 'string' ? rawFile : undefined
+                const recordBuf = Buffer.isBuffer(rawFile)
+                    ? rawFile
+                    : rawFile instanceof Uint8Array
+                      ? Buffer.from(rawFile)
+                      : rawFile instanceof ArrayBuffer
+                        ? Buffer.from(new Uint8Array(rawFile))
+                        : undefined
+                const decodeSource: string | Buffer | undefined =
+                    recordUrl || (recordBuf && recordBuf.length > 0 ? recordBuf : undefined)
+                if (!decodeSource) {
                     message.content += '[语音下载失败]undefined'
                     break
                 }
@@ -552,15 +596,18 @@ const processMessage = async (
                 if (canAsyncDecode) {
                     message.file = buildAudioFile(AUDIO_DECODING_FILE, recordFid)
                     message.files.push(message.file)
-                    scheduleAsyncSilkDecode(roomId, message, recordUrl, message.files.length - 1, recordFid)
+                    scheduleAsyncSilkDecode(roomId, message, decodeSource, message.files.length - 1, recordFid)
                 } else {
                     try {
-                        const fileName = await silkDecode(recordUrl)
+                        const fileName = Buffer.isBuffer(decodeSource)
+                            ? await silkDecodeBuffer(decodeSource)
+                            : await silkDecode(decodeSource)
                         message.file = buildAudioFile(fileName, recordFid)
                         message.files.push(message.file)
                     } catch (e) {
                         errorHandler(e, true)
-                        message.content = '[语音转换失败]' + getErrorMessage(e) + '\n' + recordUrl
+                        const errSuffix = Buffer.isBuffer(decodeSource) ? '' : '\n' + decodeSource
+                        message.content = '[语音转换失败]' + getErrorMessage(e) + errSuffix
                     }
                 }
                 break
