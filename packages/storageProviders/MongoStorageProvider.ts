@@ -728,6 +728,63 @@ export default class MongoStorageProvider implements StorageProvider {
         return await this.updateMessage(roomId, messageId, message)
     }
 
+    async removeMessages(roomId: number, messageIds: (string | number)[]): Promise<string[]> {
+        const rawIds = Array.from(
+            new Set((messageIds || []).filter((id) => id !== undefined && id !== null && String(id) !== '')),
+        )
+        if (!rawIds.length) return []
+        const idStrings = Array.from(new Set(rawIds.map((id) => String(id))))
+        const candidateKeys: (string | number)[] = [...rawIds]
+        for (const str of idStrings) {
+            if (!candidateKeys.includes(str)) candidateKeys.push(str)
+            const num = Number(str)
+            if (Number.isSafeInteger(num) && String(num) === str && !candidateKeys.includes(num)) {
+                candidateKeys.push(num)
+            }
+        }
+        try {
+            const collection = this.mdb.collection<any>('msg' + roomId)
+            const matchedDocs = new Map<string, { rawId: string | number; time: number }>()
+            const directDocs = await collection
+                .find({ _id: { $in: candidateKeys } }, { projection: { _id: 1, time: 1 } })
+                .toArray()
+            for (const doc of directDocs) {
+                matchedDocs.set(String(doc._id), { rawId: doc._id, time: Number(doc.time || 0) })
+            }
+            const unresolved = idStrings.filter((id) => !matchedDocs.has(id))
+            if (unresolved.length) {
+                const timeWindows = new Set<number>()
+                for (const id of unresolved) {
+                    const idTime = messageIdTime(id)
+                    if (idTime) timeWindows.add(idTime)
+                }
+                if (timeWindows.size > 0) {
+                    const orRanges = Array.from(timeWindows).map((idTime) => ({
+                        time: { $gte: (idTime - 5) * 1000, $lte: (idTime + 5) * 1000 },
+                    }))
+                    const candidates = await collection
+                        .find({ $or: orRanges }, { projection: { _id: 1, time: 1 } })
+                        .toArray()
+                    for (const doc of candidates) {
+                        const docId = String(doc._id)
+                        if (matchedDocs.has(docId)) continue
+                        if (unresolved.some((targetId) => messageIdsEquivalent(docId, targetId))) {
+                            matchedDocs.set(docId, { rawId: doc._id, time: Number(doc.time || 0) })
+                        }
+                    }
+                }
+            }
+            if (!matchedDocs.size) return []
+            const rawIdsToDelete = Array.from(matchedDocs.values()).map((entry) => entry.rawId)
+            const affectedTimes = Array.from(matchedDocs.values()).map((entry) => entry.time)
+            await collection.deleteMany({ _id: { $in: rawIdsToDelete } })
+            await this.searchIndex.requestRebuild(affectedTimes)
+            return Array.from(matchedDocs.keys())
+        } catch (error) {
+            return []
+        }
+    }
+
     private compareMessageOrder(left: Message, right: Message): number {
         const timeDifference = Number(left.time || 0) - Number(right.time || 0)
         if (timeDifference) return timeDifference

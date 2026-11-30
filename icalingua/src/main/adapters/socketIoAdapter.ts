@@ -305,6 +305,15 @@ const attachSocketEvents = () => {
             }),
         )
     })
+    socket.on('removeMessages', (payload: { roomId?: number; messageIds?: (string | number)[] } | null) => {
+        const roomId = Number(payload?.roomId || 0)
+        const messageIds = Array.isArray(payload?.messageIds) ? payload.messageIds : []
+        if (!messageIds.length) return
+        ui.removeMessages(roomId, messageIds)
+        if (Number.isSafeInteger(roomId) && roomId !== 0) {
+            queueLocalStorageWrite((storage) => storage.removeMessages(roomId, messageIds))
+        }
+    })
     socket.on('setOnline', ui.setOnline)
     socket.on('setOffline', ui.setOffline)
     socket.on('onlineData', async (data: OnlineData & { sysInfo: string }) => {
@@ -1010,6 +1019,33 @@ const adapter: Adapter = {
                 reveal: false,
             }),
         )
+    },
+    async removeMessages(
+        roomId: number,
+        messageIds: (string | number)[],
+    ): Promise<{ ok: boolean; removedIds?: string[]; error?: string }> {
+        const normalizedIds = Array.from(
+            new Set(
+                (Array.isArray(messageIds) ? messageIds : [])
+                    .filter((id) => id !== undefined && id !== null && String(id) !== '')
+                    .map((id) => String(id)),
+            ),
+        )
+        if (!normalizedIds.length) return { ok: false, error: '未指定要删除的消息' }
+        if (!socket?.connected) return { ok: false, error: 'Bridge 未连接' }
+        try {
+            const res: { ok: boolean; removedIds?: string[]; error?: string } = await socket
+                .timeout(10000)
+                .emitWithAck('removeMessages', { roomId, messageIds: normalizedIds })
+            if (res?.ok) {
+                const syncIds = Array.from(new Set([...normalizedIds, ...(res.removedIds || [])]))
+                ui.removeMessages(roomId, syncIds)
+                queueLocalStorageWrite((storage) => storage.removeMessages(roomId, syncIds))
+            }
+            return res || { ok: false, error: 'Bridge 未返回删除结果' }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     },
     hideMessage(roomId: number, messageId: string) {
         ui.hideMessage(messageId, roomId)

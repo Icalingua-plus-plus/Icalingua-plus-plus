@@ -592,6 +592,64 @@ export default class RedisStorageProvider implements StorageProvider {
         return await this.updateMessage(roomId, messageId, message)
     }
 
+    async removeMessages(roomId: number, messageIds: (string | number)[]): Promise<string[]> {
+        const idStrings = Array.from(
+            new Set(
+                (messageIds || [])
+                    .filter((id) => id !== undefined && id !== null && String(id) !== '')
+                    .map((id) => String(id)),
+            ),
+        )
+        if (!idStrings.length) return []
+        const hashKey = `${this.qid}:msg${roomId}:messages`
+        const listKey = `${this.qid}:msg${roomId}:msgIdList`
+        const matched = new Map<string, number>()
+        const raws = await this.redis.hmget(hashKey, ...idStrings)
+        idStrings.forEach((id, idx) => {
+            const raw = raws[idx]
+            if (!raw) return
+            try {
+                const parsed = JSON.parse(raw) as Message
+                matched.set(id, Number(parsed?.time || 0))
+            } catch {
+                matched.set(id, 0)
+            }
+        })
+        const unresolved = idStrings.filter((id) => !matched.has(id))
+        if (unresolved.length) {
+            const candidateIds = new Set<string>()
+            for (const id of unresolved) {
+                const idTime = messageIdTime(id)
+                if (!idTime) continue
+                const windowIds = await this.redis.zrangebyscore(listKey, (idTime - 5) * 1000, (idTime + 5) * 1000)
+                for (const cid of windowIds) {
+                    if (!matched.has(cid) && unresolved.some((targetId) => messageIdsEquivalent(cid, targetId))) {
+                        candidateIds.add(cid)
+                    }
+                }
+            }
+            if (candidateIds.size > 0) {
+                const extraIds = Array.from(candidateIds)
+                const extraRaws = await this.redis.hmget(hashKey, ...extraIds)
+                extraIds.forEach((cid, idx) => {
+                    const raw = extraRaws[idx]
+                    if (!raw) return
+                    try {
+                        const parsed = JSON.parse(raw) as Message
+                        matched.set(cid, Number(parsed?.time || 0))
+                    } catch {
+                        matched.set(cid, 0)
+                    }
+                })
+            }
+        }
+        const matchedIds = Array.from(matched.keys())
+        if (!matchedIds.length) return []
+        await Promise.all([this.redis.hdel(hashKey, ...matchedIds), this.redis.zrem(listKey, ...matchedIds)])
+        await this.searchIndex.requestRebuild(Array.from(matched.values()))
+        return matchedIds
+    }
+
     /** 实现 {@link StorageProvider} 类的 `fetchMessage` 方法，
      * 是对 `msg${roomId}` 的"查多个"操作。
      *

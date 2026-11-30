@@ -13,7 +13,7 @@ import {
     readGroupReactions,
     sendGroupReaction,
 } from '@icalingua/storage-providers/MessageReactions'
-import { createRecentPrivateMessageDeduplicator } from '@icalingua/storage-providers/MessageId'
+import { createRecentPrivateMessageDeduplicator, messageIdsEquivalent } from '@icalingua/storage-providers/MessageId'
 import Adapter, { CookiesDomain } from '@icalingua/types/Adapter'
 import BilibiliMiniApp from '@icalingua/types/BilibiliMiniApp'
 import IgnoreChatInfo from '@icalingua/types/IgnoreChatInfo'
@@ -2494,6 +2494,66 @@ const adapter: OicqAdapter = {
     async hideMessage(roomId: number, messageId: string) {
         ui.hideMessage(messageId, roomId)
         await storage.updateMessage(roomId, messageId, { hide: true, reveal: false })
+    },
+    async removeMessages(roomId: number, messageIds: (string | number)[]) {
+        const normalizedIds = Array.from(
+            new Set(
+                (Array.isArray(messageIds) ? messageIds : [])
+                    .filter((id) => id !== undefined && id !== null && String(id) !== '')
+                    .map((id) => String(id)),
+            ),
+        )
+        if (!normalizedIds.length) return { ok: false, error: '未指定要删除的消息' }
+        const [prevLatest] = await storage.fetchMessages(roomId, {}, 1)
+        const removedIds = await storage.removeMessages(roomId, normalizedIds)
+        const broadcastIds = Array.from(new Set([...normalizedIds, ...removedIds]))
+        ui.removeMessages(roomId, broadcastIds)
+
+        const room = await storage.getRoom(roomId)
+        if (room) {
+            const matchesAnyId = (candidateId: unknown) =>
+                candidateId !== undefined &&
+                candidateId !== null &&
+                String(candidateId) !== '' &&
+                broadcastIds.some((id) => messageIdsEquivalent(candidateId, id))
+            const roomPatch: Partial<Room> = {}
+            if (prevLatest && matchesAnyId(prevLatest._id)) {
+                const [nextLatest] = await storage.fetchMessages(roomId, {}, 1)
+                if (!nextLatest) {
+                    roomPatch.lastMessage = { content: '', timestamp: '', username: '' }
+                } else {
+                    let content = typeof nextLatest.content === 'string' ? nextLatest.content : ''
+                    if (nextLatest.deleted) content = '[已撤回的消息]'
+                    else if (!content && nextLatest.files?.length) {
+                        const firstType = String(nextLatest.files[0]?.type || '')
+                        content = firstType.startsWith('image')
+                            ? '[图片]'
+                            : firstType.startsWith('video')
+                              ? '[视频]'
+                              : firstType.startsWith('audio')
+                                ? '[语音]'
+                                : '[文件]'
+                    }
+                    roomPatch.lastMessage = {
+                        content,
+                        timestamp:
+                            nextLatest.timestamp ||
+                            (nextLatest.time ? formatDate('hh:mm', new Date(nextLatest.time)) : ''),
+                        username: nextLatest.username || '',
+                        userId: Number(nextLatest.senderId) || 0,
+                    }
+                }
+            }
+            if (room.atMessageId && matchesAnyId(room.atMessageId)) {
+                roomPatch.at = false
+                roomPatch.atMessageId = null
+            }
+            if (Object.keys(roomPatch).length > 0) {
+                await storage.updateRoom(roomId, roomPatch)
+                ui.updateRoom({ ...room, ...roomPatch })
+            }
+        }
+        return { ok: true, removedIds }
     },
     async revealMessage(roomId: number, messageId: string | number) {
         ui.revealMessage(messageId, roomId)

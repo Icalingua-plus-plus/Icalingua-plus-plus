@@ -195,6 +195,7 @@
                         @start-chat="startChat"
                         @back-contact="closeRoom"
                         @open-choose-file-type="openChooseFileType"
+                        @request-remove-messages="confirmRemoveMessages(selectedRoom.roomId, $event)"
                     >
                         <template v-slot:menu-icon>
                             <i class="el-icon-more"></i>
@@ -393,6 +394,7 @@ import { processFiles } from '../utils/processFiles'
 import { createRendererLifecycleScope } from '../utils/rendererLifecycleScope'
 import { shouldCountChatGroupUnread } from '../utils/chatGroupUnread'
 import { isRoomBlocked, isRoomInGroupAssistant, isRoomMuted } from '../../utils/notificationMode'
+import { messageIdsEquivalent } from '@icalingua/storage-providers/MessageId'
 import { createRoomUpdateBatch, mergeRoomUpdatesByUtime } from '../utils/roomUpdateBatch'
 import {
     compareMessageOrder,
@@ -777,6 +779,9 @@ export default {
                 ipc.deleteMessage(roomId, messageId)
             })
         })
+        this.lifecycleScope.onIpc('confirmRemoveMessages', (_, { roomId, messageIds }) => {
+            this.confirmRemoveMessages(roomId, messageIds)
+        })
         this.lifecycleScope.onIpc('confirmDeleteSticker', (_, filename) => {
             this.$confirm('确定删除本 Sticker?', '提示', {
                 confirmButtonText: '确定',
@@ -827,6 +832,21 @@ export default {
                     deleted: Date.now(),
                     reveal: false,
                 }))
+        })
+        this.lifecycleScope.onIpc('removeMessages', (_, { roomId, messageIds }) => {
+            if (roomId && roomId !== this.selectedRoomId) return
+            const ids = Array.isArray(messageIds) ? messageIds : []
+            if (!ids.length) return
+            const visibleMatchedIds = this.messages
+                .filter((msg) => msg && ids.some((id) => messageIdsEquivalent(msg._id, id)))
+                .map((msg) => msg._id)
+            if (visibleMatchedIds.length && this.$refs.room?.dissolveMessages) {
+                this.$refs.room.dissolveMessages(visibleMatchedIds, () => {
+                    this.removeMessagesLocally(ids)
+                })
+            } else {
+                this.removeMessagesLocally(ids)
+            }
         })
         this.lifecycleScope.onIpc('hideMessage', (_, messageId) => {
             const index = this.getMessageIndex(messageId)
@@ -1014,6 +1034,66 @@ Chromium ${process.versions.chrome}`
                 }
             }
             this.messageIndex = index
+        },
+        removeMessagesLocally(messageIds) {
+            const ids = Array.isArray(messageIds) ? messageIds : []
+            if (!ids.length) return
+            const matches = (msg) => msg && ids.some((id) => messageIdsEquivalent(msg._id, id))
+            const nextMessages = this.messages.filter((msg) => !matches(msg))
+            if (nextMessages.length !== this.messages.length) {
+                this.messages = nextMessages
+                this.rebuildMessageIndex(nextMessages)
+            }
+            if (this.pendingIncomingMessages.length) {
+                this.pendingIncomingMessages = this.pendingIncomingMessages.filter((msg) => !matches(msg))
+                this.pendingIncomingIds = new Set(this.pendingIncomingMessages.map((msg) => messageIdKey(msg._id)))
+            }
+            if (this.deferredIncomingMessages.length) {
+                this.deferredIncomingMessages = this.deferredIncomingMessages.filter((msg) => !matches(msg))
+                this.deferredIncomingIds = new Set(this.deferredIncomingMessages.map((msg) => messageIdKey(msg._id)))
+            }
+            if (this.$refs.room?.msgsToForward?.length) {
+                this.$refs.room.msgsToForward = this.$refs.room.msgsToForward.filter((msg) => !matches(msg))
+            }
+        },
+        async confirmRemoveMessages(roomId, messageIds) {
+            const ids = Array.from(
+                new Set((Array.isArray(messageIds) ? messageIds : []).filter((id) => id !== undefined && id !== null)),
+            )
+            if (!ids.length) return
+            const count = ids.length
+            const promptText =
+                count === 1
+                    ? '确定彻底删除这条消息吗？删除后将从本地和服务端记录中移除且无法恢复（不会撤回对方已收到的消息）。'
+                    : `确定彻底删除选中的 ${count} 条消息吗？删除后将从本地和服务端记录中移除且无法恢复（不会撤回对方已收到的消息）。`
+            try {
+                await this.$confirm(promptText, '删除消息', {
+                    confirmButtonText: '删除',
+                    cancelButtonText: '取消',
+                    type: 'warning',
+                })
+            } catch {
+                return
+            }
+            const targetRoomId = roomId || this.selectedRoomId
+            const targetDomIds = this.messages
+                .filter((msg) => msg && ids.some((id) => messageIdsEquivalent(msg._id, id)))
+                .map((msg) => msg._id)
+            const commitLocal = () => {
+                this.removeMessagesLocally(ids)
+                if (this.$refs.room?.showForwardPanel) {
+                    this.$refs.room.closeForwardPanel()
+                }
+            }
+            if (targetRoomId === this.selectedRoomId && targetDomIds.length && this.$refs.room?.dissolveMessages) {
+                this.$refs.room.dissolveMessages(targetDomIds, commitLocal)
+            } else {
+                commitLocal()
+            }
+            const res = await ipc.removeMessages(targetRoomId, ids)
+            if (res && res.ok === false) {
+                this.$message.error(res.error || '删除消息失败')
+            }
         },
         getMessageIndex(messageId) {
             const index = this.messageIndex.get(messageIdKey(messageId))

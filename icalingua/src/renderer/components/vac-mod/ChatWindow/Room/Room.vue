@@ -604,6 +604,7 @@ import getStaticPath from '../../../../../utils/getStaticPath'
 import ipc from '../../../../utils/ipc'
 import { buildRoomViewerImageList } from '../../../../utils/imageVisualKind'
 import { toQqImageOriginalUrl } from '../../../../utils/qqImageUrl'
+import { playMessageDissolve } from '../../../../utils/messageDissolveEffect'
 import { compareMessageOrder, messageIdKey } from '../../../../utils/messageOrder'
 import { createRendererLifecycleScope } from '../../../../utils/rendererLifecycleScope'
 import { detectMobile, iOSDevice } from '../../utils/mobileDetection'
@@ -1884,6 +1885,14 @@ export default {
             this.showForwardPanel = false
             this.msgsToForward = []
             console.log('closeForwardPanel')
+        },
+        dissolveMessages(messageIds, onStarted) {
+            const ids = Array.isArray(messageIds) ? messageIds : [messageIds]
+            playMessageDissolve({
+                containerEl: this.$refs.scrollContainer,
+                messageIds: ids,
+                onStarted,
+            })
         },
         findMessageById(messageId) {
             const key = messageIdKey(messageId)

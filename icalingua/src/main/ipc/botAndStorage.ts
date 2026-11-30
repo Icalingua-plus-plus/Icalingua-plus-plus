@@ -78,6 +78,7 @@ export const {
     ignoreChat,
     removeChat,
     deleteMessage,
+    removeMessages,
     hideMessage,
     revealMessage,
     renewMessage,
@@ -342,6 +343,10 @@ ipcMain.on('sendMessage', async (_, data) => {
     atCache.clear()
 })
 ipcMain.on('deleteMessage', (_, roomId: number, messageId: string) => deleteMessage(roomId, messageId))
+ipcMain.handle('removeMessages', async (_, roomId: number, messageIds: (string | number)[]) => {
+    if (!removeMessages) return { ok: false, error: '当前适配器不支持删除消息' }
+    return removeMessages(roomId, messageIds)
+})
 ipcMain.on('hideMessage', (_, roomId: number, messageId: string) => hideMessage(roomId, messageId))
 ipcMain.handle('fetchMessage', (_, { roomId, options }: { roomId: number; options: MessagePageOptions }) => {
     !options?.before && !options?.after && getConfig().fetchHistoryOnChatOpen && fetchLatestHistory(roomId)

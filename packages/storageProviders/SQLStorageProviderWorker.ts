@@ -201,6 +201,10 @@ export default class SQLStorageProviderWorker implements StorageProvider {
         return this.enqueueWrite('replaceMessage', [roomId, messageId, message])
     }
 
+    async removeMessages(roomId: number, messageIds: (string | number)[]): Promise<string[]> {
+        return (await this.enqueueWrite<string[]>('removeMessages', [roomId, messageIds])) || []
+    }
+
     async fetchMessages(roomId: number, options: MessagePageOptions, limit: number): Promise<Message[]> {
         return (await this.enqueueRead<Message[]>('fetchMessages', [roomId, options, limit])) || []
     }

@@ -770,3 +770,113 @@ test('SQLStorageProvider deduplicates time-drifted C2C messages in addMessage an
         fs.rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('removeMessages deletes normal, recalled, system and time-drifted messages and updates search results', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'icalingua-sql-remove-'))
+    const rebuildCalls: Array<number | number[] | undefined> = []
+    const provider = new SQLStorageProvider(
+        'test',
+        'sqlite3',
+        { dataPath: directory },
+        (error) => {
+            throw error
+        },
+        () =>
+            ({
+                isReady: false,
+                open: async () => {},
+                close: async () => {},
+                requestRebuild: async (times?: number | number[]) => {
+                    rebuildCalls.push(times)
+                },
+            }) as ReturnType<MessageSearchIndexFactory>,
+    )
+    const roomId = 3456789012
+
+    try {
+        await provider.connect()
+        await provider.addRoom({
+            roomId,
+            roomName: 'Remove Test',
+            index: 0,
+            unreadCount: 0,
+            priority: 3,
+            utime: 1000,
+            lastMessage: { content: 'keep', timestamp: '10:04', username: 'U' },
+        } as any)
+        const t = 1795959000
+        const driftedId = encodeTestC2CId(roomId, 1001, 2002, t, 1)
+        const driftedLookupId = encodeTestC2CId(roomId, 1001, 2002, t + 1, 1)
+
+        await provider.addMessages(roomId, [
+            {
+                _id: 'normal-1',
+                senderId: 101,
+                username: 'Alice',
+                content: 'remove-me-normal',
+                time: 1000,
+                timestamp: '10:00',
+                files: [],
+            } as any,
+            {
+                _id: 'recalled-1',
+                senderId: 101,
+                username: 'Alice',
+                content: 'remove-me-recalled',
+                deleted: true,
+                time: 2000,
+                timestamp: '10:01',
+                files: [],
+            } as any,
+            {
+                _id: 'system-1',
+                senderId: 0,
+                username: '',
+                content: 'remove-me-system',
+                system: true,
+                time: 3000,
+                timestamp: '10:02',
+                files: [],
+            } as any,
+            {
+                _id: driftedId,
+                senderId: 101,
+                username: 'Alice',
+                content: 'remove-me-drifted',
+                time: t * 1000,
+                timestamp: '10:03',
+                files: [],
+            } as any,
+            {
+                _id: 'keep-1',
+                senderId: 102,
+                username: 'Bob',
+                content: 'keep-this-message',
+                time: t * 1000 + 5000,
+                timestamp: '10:04',
+                files: [],
+            } as any,
+        ])
+
+        const removed = await provider.removeMessages(roomId, ['normal-1', 'recalled-1', 'system-1', driftedLookupId])
+        assert.deepEqual(removed.sort(), [driftedId, 'normal-1', 'recalled-1', 'system-1'].sort())
+
+        const remaining = await provider.fetchMessages(roomId, {}, 20)
+        assert.deepEqual(
+            remaining.map((m) => m._id),
+            ['keep-1'],
+        )
+        assert.equal(await provider.getMessage(roomId, 'normal-1'), null)
+        assert.equal(await provider.getMessage(roomId, 'recalled-1'), null)
+        assert.equal(await provider.getMessage(roomId, 'system-1'), null)
+
+        const searchAfter = await provider.searchMessages(roomId, 'remove-me', 0, 20)
+        assert.equal(searchAfter.length, 0)
+        const searchKeep = await provider.searchMessages(roomId, 'keep-this', 0, 20)
+        assert.equal(searchKeep.length, 1)
+        assert.ok(rebuildCalls.length >= 2)
+    } finally {
+        await provider.close()
+        fs.rmSync(directory, { recursive: true, force: true })
+    }
+})

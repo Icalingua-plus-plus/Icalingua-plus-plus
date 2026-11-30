@@ -56,6 +56,7 @@ const sqlMethods = new Set([
     'addMessage',
     'updateMessage',
     'replaceMessage',
+    'removeMessages',
     'fetchMessages',
     'fetchMessagesBySender',
     'searchMessages',

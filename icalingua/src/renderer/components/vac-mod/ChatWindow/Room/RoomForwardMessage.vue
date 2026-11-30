@@ -24,8 +24,15 @@
                     type="primary"
                     @click="recallMsgs"
                     :disabled="msgsToForward.length === 0"
-                    icon="el-icon-delete"
+                    icon="el-icon-refresh-left"
                     >批量撤回</el-button
+                >
+                <el-button
+                    type="danger"
+                    @click="removeMsgs"
+                    :disabled="msgsToForward.length === 0"
+                    icon="el-icon-delete"
+                    >批量删除</el-button
                 >
                 <el-button
                     type="primary"
@@ -89,6 +96,12 @@ export default {
                 )
             })
             this.stopForward(false)
+        },
+        removeMsgs() {
+            const ids = this.msgsToForward.map((msg) => msg._id).filter((id) => id !== undefined && id !== null)
+            if (ids.length) {
+                this.$emit('request-remove-messages', ids)
+            }
         },
         async downloadImages() {
             const msgsToForward = this.msgsToForward.slice()

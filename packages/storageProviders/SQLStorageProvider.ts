@@ -1299,6 +1299,78 @@ export default class SQLStorageProvider implements StorageProvider {
         }
     }
 
+    async removeMessages(roomId: number, messageIds: (string | number)[]): Promise<string[]> {
+        const normalizedIds = Array.from(
+            new Set(
+                (messageIds || [])
+                    .filter((id) => id !== undefined && id !== null && String(id) !== '')
+                    .map((id) => String(id)),
+            ),
+        )
+        if (!normalizedIds.length) return []
+        const normalizedRoomId = normalizeRoomId(roomId)
+        try {
+            const matchedRows = new Map<string, number>()
+            for (let i = 0; i < normalizedIds.length; i += 200) {
+                const chunk = normalizedIds.slice(i, i + 200)
+                const rows = await this.db<MessageInSQLDB>('messages')
+                    .where('roomId', '=', normalizedRoomId)
+                    .whereIn('_id', chunk)
+                    .select('_id', 'time')
+                for (const row of rows) {
+                    matchedRows.set(String(row._id), Number(row.time || 0))
+                }
+            }
+
+            const unresolvedIds = normalizedIds.filter((id) => !matchedRows.has(id))
+            if (unresolvedIds.length) {
+                const timeWindows = new Set<number>()
+                for (const id of unresolvedIds) {
+                    const idTime = messageIdTime(id)
+                    if (idTime) timeWindows.add(idTime)
+                }
+                if (timeWindows.size > 0) {
+                    const candidateRows = await this.db<MessageInSQLDB>('messages')
+                        .where('roomId', '=', normalizedRoomId)
+                        .andWhere((builder) => {
+                            for (const idTime of timeWindows) {
+                                const minMs = (idTime - PRIVATE_MESSAGE_DEDUP_MAX_TIME_DRIFT_SEC) * 1000
+                                const maxMs = (idTime + PRIVATE_MESSAGE_DEDUP_MAX_TIME_DRIFT_SEC) * 1000
+                                builder.orWhereBetween('time', [minMs, maxMs])
+                            }
+                        })
+                        .select('_id', 'time')
+                    for (const row of candidateRows) {
+                        const rowId = String(row._id)
+                        if (matchedRows.has(rowId)) continue
+                        if (unresolvedIds.some((targetId) => messageIdsEquivalent(rowId, targetId))) {
+                            matchedRows.set(rowId, Number(row.time || 0))
+                        }
+                    }
+                }
+            }
+
+            const matchedIds = Array.from(matchedRows.keys())
+            if (!matchedIds.length) return []
+
+            await this.db.transaction(async (trx) => {
+                for (let i = 0; i < matchedIds.length; i += 200) {
+                    const chunk = matchedIds.slice(i, i + 200)
+                    await trx('messages').where('roomId', '=', normalizedRoomId).whereIn('_id', chunk).delete()
+                }
+            })
+
+            const affectedTimes = Array.from(matchedRows.values())
+            if (affectedTimes.length) {
+                await this.searchIndex.requestRebuild(affectedTimes)
+            }
+            return matchedIds
+        } catch (e) {
+            this.errorHandle(e)
+            return []
+        }
+    }
+
     /** 实现 {@link StorageProvider} 类的 `fetchMessage` 方法，
      * 是对 `msg${roomId}` 的“查多个”操作。
      *
