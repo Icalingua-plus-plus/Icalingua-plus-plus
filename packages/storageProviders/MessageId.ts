@@ -103,3 +103,55 @@ export const messageIdTime = (messageId: unknown): number | null => {
     if (!parsed || parsed.time === 0) return null
     return parsed.time
 }
+
+export const PRIVATE_MESSAGE_DEDUP_MAX_TIME_DRIFT_SEC = 5
+
+export interface PrivateMessageDedupInfo {
+    key: string
+    time: number
+}
+
+export const getPrivateMessageDedupInfo = (messageId: unknown): PrivateMessageDedupInfo | null => {
+    const parsed = decodeMessageId(messageId)
+    if (!parsed || parsed.type !== 'private' || parsed.time <= 0) return null
+    return {
+        key: `${parsed.peerId}:${parsed.messageSeq}:${parsed.random}:${parsed.self}`,
+        time: parsed.time,
+    }
+}
+
+export const createRecentPrivateMessageDeduplicator = (ttlMs = 60_000, maxEntries = 2000) => {
+    const recent = new Map<string, { time: number; seenAt: number }>()
+
+    const prune = (now: number) => {
+        for (const [key, entry] of recent) {
+            if (now - entry.seenAt >= ttlMs) {
+                recent.delete(key)
+            }
+        }
+        while (recent.size >= maxEntries) {
+            const oldestKey = recent.keys().next().value
+            if (oldestKey === undefined) break
+            recent.delete(oldestKey)
+        }
+    }
+
+    return {
+        claim(messageId: unknown, now = Date.now()): boolean {
+            const info = getPrivateMessageDedupInfo(messageId)
+            if (!info) return true
+            const existing = recent.get(info.key)
+            if (
+                existing &&
+                now - existing.seenAt < ttlMs &&
+                Math.abs(existing.time - info.time) <= PRIVATE_MESSAGE_DEDUP_MAX_TIME_DRIFT_SEC
+            ) {
+                return false
+            }
+            prune(now)
+            recent.delete(info.key)
+            recent.set(info.key, { time: info.time, seenAt: now })
+            return true
+        },
+    }
+}

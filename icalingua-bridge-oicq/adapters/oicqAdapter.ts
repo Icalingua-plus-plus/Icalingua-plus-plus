@@ -13,6 +13,7 @@ import {
     readGroupReactions,
     sendGroupReaction,
 } from '@icalingua/storage-providers/MessageReactions'
+import { createRecentPrivateMessageDeduplicator } from '@icalingua/storage-providers/MessageId'
 import BilibiliMiniApp from '@icalingua/types/BilibiliMiniApp'
 import IgnoreChatInfo from '@icalingua/types/IgnoreChatInfo'
 import LoginForm from '@icalingua/types/LoginForm'
@@ -117,6 +118,7 @@ let lastReceivedMessageInfo = {
 }
 
 let isAutoFetching = false
+const recentPrivateMessageDeduplicator = createRecentPrivateMessageDeduplicator()
 
 const isValidOicqMessageId = (messageId: unknown): messageId is string => {
     if (typeof messageId !== 'string') return false
@@ -317,6 +319,7 @@ type CookiesDomain =
 //region event handlers
 const eventHandlers = {
     async onQQMessage(data: MessageEventData | SyncMessageEventData) {
+        if (!recentPrivateMessageDeduplicator.claim(data.message_id)) return
         if (data.time !== lastReceivedMessageInfo.timestamp) {
             lastReceivedMessageInfo.timestamp = data.time
             lastReceivedMessageInfo.id = 0
@@ -1724,6 +1727,7 @@ const adapter = {
                             return
                         }
                         clients.messageSuccess('文件上传成功')
+                        if (!recentPrivateMessageDeduplicator.claim(data.data.message_id)) return
                         const message: Message = {
                             _id: data.data.message_id,
                             senderId: bot.uin,
@@ -2120,6 +2124,7 @@ const adapter = {
                 if (typeof message === 'string') message = [{ type: 'text', data: { text: message } }]
                 let data = await _sendPrivateMsg.call(bot, user_id, message, auto_escape)
                 if (user_id === bot.uin || user_id === 3636666661 || data.error) return data
+                if (!recentPrivateMessageDeduplicator.claim(data.data.message_id)) return data
 
                 let custom_room = await storage.getRoom(user_id)
                 if (!custom_room) {

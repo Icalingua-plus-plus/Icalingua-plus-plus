@@ -21,7 +21,14 @@ import {
     runLegacyAtMigration,
     tryMigrateLegacyAtMessage,
 } from './LegacyAtMigration'
-import { decodeMessageId, flipPrivateMessageSelfFlag, messageIdTime, messageIdsEquivalent } from './MessageId'
+import {
+    decodeMessageId,
+    flipPrivateMessageSelfFlag,
+    getPrivateMessageDedupInfo,
+    messageIdTime,
+    messageIdsEquivalent,
+    PRIVATE_MESSAGE_DEDUP_MAX_TIME_DRIFT_SEC,
+} from './MessageId'
 import SQLiteMessageSearchIndexWorker from './SQLiteMessageSearchIndexWorker'
 import SQLStorageProviderWorker from './SQLStorageProviderWorker'
 import {
@@ -318,14 +325,61 @@ export default class SQLStorageProvider implements StorageProvider {
         }
     }
 
+    private isBrokenVoicePlaceholder(message: Message): boolean {
+        return (
+            typeof message?.content === 'string' &&
+            message.content.startsWith('[无法处理的语音]') &&
+            (!Array.isArray(message.files) || message.files.length === 0)
+        )
+    }
+
+    private choosePreferredDuplicateMessage(existing: Message, candidate: Message): Message {
+        const existingBroken = this.isBrokenVoicePlaceholder(existing)
+        const candidateBroken = this.isBrokenVoicePlaceholder(candidate)
+        if (existingBroken !== candidateBroken) {
+            return existingBroken ? candidate : existing
+        }
+        const existingTime = Number(existing?.time ?? 0)
+        const candidateTime = Number(candidate?.time ?? 0)
+        if (existingTime > 0 && candidateTime > 0 && candidateTime !== existingTime) {
+            return candidateTime < existingTime ? candidate : existing
+        }
+        return existing
+    }
+
     private async filterNewMessages(
+        roomId: number,
         messages: Message[],
         database: Knex | Knex.Transaction = this.db,
     ): Promise<Message[]> {
         const uniqueMessages = new Map<string, Message>()
+        const batchPrivateByKey = new Map<string, Array<{ id: string; time: number }>>()
         for (const message of messages) {
             const id = String(message?._id)
-            if (!uniqueMessages.has(id)) uniqueMessages.set(id, message)
+            if (uniqueMessages.has(id)) continue
+            const privateInfo = getPrivateMessageDedupInfo(id)
+            if (privateInfo) {
+                const entries = batchPrivateByKey.get(privateInfo.key) || []
+                const matchIdx = entries.findIndex(
+                    (entry) => Math.abs(entry.time - privateInfo.time) <= PRIVATE_MESSAGE_DEDUP_MAX_TIME_DRIFT_SEC,
+                )
+                if (matchIdx >= 0) {
+                    const matched = entries[matchIdx]
+                    const existingMsg = uniqueMessages.get(matched.id)
+                    if (existingMsg) {
+                        const winner = this.choosePreferredDuplicateMessage(existingMsg, message)
+                        if (winner !== existingMsg) {
+                            uniqueMessages.delete(matched.id)
+                            uniqueMessages.set(id, winner)
+                            entries[matchIdx] = { id, time: privateInfo.time }
+                        }
+                    }
+                    continue
+                }
+                entries.push({ id, time: privateInfo.time })
+                batchPrivateByKey.set(privateInfo.key, entries)
+            }
+            uniqueMessages.set(id, message)
         }
         const existingIds = new Set<string>()
         for (const ids of lodash.chunk(Array.from(uniqueMessages.keys()), 200)) {
@@ -333,8 +387,67 @@ export default class SQLStorageProvider implements StorageProvider {
             const rows = await database<MessageInSQLDB>('messages').whereIn('_id', ids).select('_id')
             for (const row of rows) existingIds.add(String(row._id))
         }
-        return Array.from(uniqueMessages, ([id, message]) => ({ id, message }))
-            .filter(({ id }) => !existingIds.has(id))
+        const afterExact = Array.from(uniqueMessages, ([id, message]) => ({ id, message })).filter(
+            ({ id }) => !existingIds.has(id),
+        )
+        const privateCandidates = afterExact
+            .map(({ id, message }) => ({ id, message, info: getPrivateMessageDedupInfo(id) }))
+            .filter(
+                (
+                    item,
+                ): item is {
+                    id: string
+                    message: Message
+                    info: NonNullable<ReturnType<typeof getPrivateMessageDedupInfo>>
+                } => item.info !== null,
+            )
+
+        if (!privateCandidates.length) {
+            return afterExact.map(({ message }) => message)
+        }
+
+        const intervals = privateCandidates
+            .map(({ info }) => ({
+                start: (info.time - PRIVATE_MESSAGE_DEDUP_MAX_TIME_DRIFT_SEC) * 1000,
+                end: (info.time + PRIVATE_MESSAGE_DEDUP_MAX_TIME_DRIFT_SEC) * 1000 + 999,
+            }))
+            .sort((a, b) => a.start - b.start)
+
+        const mergedIntervals: Array<{ start: number; end: number }> = []
+        for (const interval of intervals) {
+            const last = mergedIntervals[mergedIntervals.length - 1]
+            if (last && interval.start <= last.end + 1) {
+                last.end = Math.max(last.end, interval.end)
+            } else {
+                mergedIntervals.push({ ...interval })
+            }
+        }
+
+        const existingPrivateByKey = new Map<string, number[]>()
+        for (const { start, end } of mergedIntervals) {
+            const rows = await database<MessageInSQLDB>('messages')
+                .where('roomId', roomId)
+                .whereBetween('time', [start, end])
+                .select('_id')
+            for (const row of rows) {
+                const info = getPrivateMessageDedupInfo(row._id)
+                if (!info) continue
+                const times = existingPrivateByKey.get(info.key) || []
+                times.push(info.time)
+                existingPrivateByKey.set(info.key, times)
+            }
+        }
+
+        return afterExact
+            .filter(({ id }) => {
+                const info = getPrivateMessageDedupInfo(id)
+                if (!info) return true
+                const existingTimes = existingPrivateByKey.get(info.key)
+                if (!existingTimes) return true
+                return !existingTimes.some(
+                    (existingTime) => Math.abs(existingTime - info.time) <= PRIVATE_MESSAGE_DEDUP_MAX_TIME_DRIFT_SEC,
+                )
+            })
             .map(({ message }) => message)
     }
 
@@ -1131,7 +1244,7 @@ export default class SQLStorageProvider implements StorageProvider {
      */
     async addMessage(roomId: number, message: Message): Promise<any> {
         try {
-            const newMessages = await this.filterNewMessages([message])
+            const newMessages = await this.filterNewMessages(roomId, [message])
             if (!newMessages.length) return
             await this.db<Message>('messages').insert(this.msgConToDB(newMessages[0], roomId)).onConflict().ignore()
             await this.queueSearchIndex(newMessages)
@@ -1617,7 +1730,7 @@ export default class SQLStorageProvider implements StorageProvider {
     async addMessages(roomId: number, messages: Message[]): Promise<any> {
         try {
             const newMessages = await this.db.transaction(async (transaction) => {
-                const candidates = await this.filterNewMessages(messages, transaction)
+                const candidates = await this.filterNewMessages(roomId, messages, transaction)
                 const msgToInsert = candidates.map((message) => this.msgConToDB(message, roomId))
                 for (const chunkedMessage of lodash.chunk(msgToInsert, sqlMessageWriteBatchSize)) {
                     await transaction<Message>('messages').insert(chunkedMessage).onConflict('_id').ignore()
