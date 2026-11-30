@@ -262,5 +262,11 @@ test('foreground database failures reject instead of being converted to empty re
     assert.deepEqual(await provider.getRoom(2), { roomId: 2 })
     assert.deepEqual(errors, [connectError, readError])
 
+    writer.behaviors.set('removeMessages', ([roomId, ids]) => {
+        assert.equal(roomId, 2)
+        return ids
+    })
+    assert.deepEqual(await provider.removeMessages(2, ['m1', 'm2']), ['m1', 'm2'])
+
     await provider.close()
 })

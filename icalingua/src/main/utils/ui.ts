@@ -136,6 +136,18 @@ const ui = {
             sendToAllChatWindows('deleteMessage', messageId)
         }
     },
+    removeMessages(roomId: number, messageIds: (string | number)[]) {
+        const normalizedIds = Array.from(
+            new Set((messageIds || []).filter((id) => id !== undefined && id !== null && String(id) !== '')),
+        )
+        if (!normalizedIds.length) return
+        sendToMainWindow('removeMessages', { roomId, messageIds: normalizedIds })
+        if (roomId && isRoomInChatWindow(roomId)) {
+            sendToChatWindow(roomId, 'removeMessages', { roomId, messageIds: normalizedIds })
+        } else {
+            sendToAllChatWindows('removeMessages', { roomId, messageIds: normalizedIds })
+        }
+    },
     hideMessage(messageId: string | number, roomId?: number) {
         sendToMainWindow('hideMessage', messageId)
         if (roomId && isRoomInChatWindow(roomId)) {

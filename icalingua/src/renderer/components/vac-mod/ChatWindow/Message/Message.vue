@@ -8,7 +8,17 @@
             {{ textMessages.NEW_MESSAGES }}
         </div>
 
-        <div v-if="message.system" class="vac-card-info vac-card-system">
+        <div
+            v-if="message.system"
+            :id="message._id"
+            class="vac-card-info vac-card-system"
+            :class="{
+                'vac-message-clickable': showForwardPanel,
+                'vac-message-selected': selected,
+            }"
+            @click="selectMessage"
+            @click.right.prevent="$emit('ctx', $event)"
+        >
             <template v-for="(part, index) in msgSystemParts">
                 <span v-if="part.type === 'text'" :key="index">{{
                     usePanguJs ? panguSpacing(part.content) : part.content

@@ -82,6 +82,9 @@ const clients = {
     deleteMessage(messageId: string) {
         broadcast('deleteMessage', messageId)
     },
+    removeMessages(roomId: number, messageIds: string[]) {
+        broadcast('removeMessages', { roomId, messageIds })
+    },
     setOnline() {
         broadcast('setOnline')
     },

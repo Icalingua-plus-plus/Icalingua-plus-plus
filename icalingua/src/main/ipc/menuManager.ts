@@ -1468,7 +1468,47 @@ ipcMain.on('popupMessageMenu', async (event, e, room: Room, message: Message, se
     const bounds = win.getContentBounds()
     const pos = { x: e.x - bounds.x, y: e.y - bounds.y }
     const menu = new Menu()
-    if ((message.deleted || message.hide) && !message.reveal)
+    if (message.system) {
+        if (!history) {
+            if (message.content) {
+                menu.append(
+                    new MenuItem({
+                        label: '复制',
+                        type: 'normal',
+                        click: () => {
+                            clipboard.writeText(String(message.content))
+                        },
+                    }),
+                )
+            }
+            menu.append(
+                new MenuItem({
+                    label: '多选',
+                    type: 'normal',
+                    click: () => {
+                        if (win !== getMainWindow()) {
+                            win.webContents.send('startForward', message._id as string)
+                        } else {
+                            ui.startForward(message._id as string)
+                        }
+                    },
+                }),
+            )
+            menu.append(new MenuItem({ type: 'separator' }))
+            menu.append(
+                new MenuItem({
+                    label: '删除消息',
+                    type: 'normal',
+                    click: () => {
+                        sendToWindow(win, 'confirmRemoveMessages', {
+                            roomId: room.roomId,
+                            messageIds: [message._id as string],
+                        })
+                    },
+                }),
+            )
+        }
+    } else if ((message.deleted || message.hide) && !message.reveal) {
         menu.append(
             new MenuItem({
                 label: '显示',
@@ -1478,7 +1518,35 @@ ipcMain.on('popupMessageMenu', async (event, e, room: Room, message: Message, se
                 },
             }),
         )
-    else {
+        if (!history) {
+            menu.append(new MenuItem({ type: 'separator' }))
+            menu.append(
+                new MenuItem({
+                    label: '多选',
+                    type: 'normal',
+                    click: () => {
+                        if (win !== getMainWindow()) {
+                            win.webContents.send('startForward', message._id as string)
+                        } else {
+                            ui.startForward(message._id as string)
+                        }
+                    },
+                }),
+            )
+            menu.append(
+                new MenuItem({
+                    label: '删除消息',
+                    type: 'normal',
+                    click: () => {
+                        sendToWindow(win, 'confirmRemoveMessages', {
+                            roomId: room.roomId,
+                            messageIds: [message._id as string],
+                        })
+                    },
+                }),
+            )
+        }
+    } else {
         if (getConfig().debugmode) {
             menu.append(
                 new MenuItem({
@@ -2091,6 +2159,20 @@ ipcMain.on('popupMessageMenu', async (event, e, room: Room, message: Message, se
                     click: () => renewMessage(room.roomId, message._id as string, message),
                 }),
             )
+            if (!history) {
+                menu.append(new MenuItem({ type: 'separator' }))
+                menu.append(
+                    new MenuItem({
+                        label: '删除消息',
+                        click: () => {
+                            sendToWindow(win, 'confirmRemoveMessages', {
+                                roomId: room.roomId,
+                                messageIds: [message._id as string],
+                            })
+                        },
+                    }),
+                )
+            }
         }
     }
     menu.popup({ window: win, ...pos })

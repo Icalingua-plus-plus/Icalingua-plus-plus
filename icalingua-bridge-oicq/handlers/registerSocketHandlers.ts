@@ -49,6 +49,30 @@ export default (io: Server, socket: Socket, adapter: typeof oicqAdapter) => {
     socket.on('updateChatGroup', adapter.updateChatGroup)
     socket.on('removeChatGroup', adapter.removeChatGroup)
     socket.on('deleteMessage', adapter.deleteMessage)
+    socket.on('removeMessages', async (payload: unknown, resolve?: (res: unknown) => void) => {
+        try {
+            const roomId =
+                typeof payload === 'object' && payload !== null && 'roomId' in payload
+                    ? Number((payload as { roomId: unknown }).roomId)
+                    : NaN
+            const messageIds =
+                typeof payload === 'object' && payload !== null && 'messageIds' in payload
+                    ? (payload as { messageIds: unknown }).messageIds
+                    : null
+            if (!Number.isSafeInteger(roomId) || !Array.isArray(messageIds)) {
+                resolve?.({ ok: false, error: '无效的删除参数' })
+                return
+            }
+            if (!adapter.removeMessages) {
+                resolve?.({ ok: false, error: '当前 Bridge 适配器不支持删除消息' })
+                return
+            }
+            const res = await adapter.removeMessages(roomId, messageIds)
+            resolve?.(res)
+        } catch (error) {
+            resolve?.({ ok: false, error: error instanceof Error ? error.message : String(error) })
+        }
+    })
     socket.on('hideMessage', adapter.hideMessage)
     socket.on('fetchHistory', adapter.fetchHistory)
     socket.on('fetch7DaysHistory', adapter.fetch7DaysHistory)

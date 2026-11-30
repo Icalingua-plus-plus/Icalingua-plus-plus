@@ -584,6 +584,10 @@ const adapter: Adapter = {
         // 只读模式不允许删除
     },
 
+    async removeMessages(): Promise<{ ok: boolean; error: string }> {
+        return { ok: false, error: '只读模式不支持删除消息' }
+    },
+
     hideMessage(roomId: number, messageId: string): any {
         // 只读模式不允许修改
     },

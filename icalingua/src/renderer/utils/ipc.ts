@@ -391,6 +391,12 @@ const ipc = {
     deleteMessage(roomId: number, messageId: string) {
         ipcRenderer.send('deleteMessage', roomId, messageId)
     },
+    async removeMessages(
+        roomId: number,
+        messageIds: (string | number)[],
+    ): Promise<{ ok: boolean; removedIds?: string[]; error?: string }> {
+        return await ipcRenderer.invoke('removeMessages', roomId, messageIds)
+    },
     async getFriend(uin: number): Promise<FriendInfo> {
         return await ipcRenderer.invoke('getFriend', uin)
     },

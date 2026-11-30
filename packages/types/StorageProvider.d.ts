@@ -28,6 +28,8 @@ export default interface StorageProvider {
 
     replaceMessage(roomId: number, messageId: string | number, message: Message): Promise<any>
 
+    removeMessages(roomId: number, messageIds: (string | number)[]): Promise<string[]>
+
     fetchMessages(roomId: number, options: MessagePageOptions, limit: number): Promise<Message[]>
 
     fetchImageMessages(

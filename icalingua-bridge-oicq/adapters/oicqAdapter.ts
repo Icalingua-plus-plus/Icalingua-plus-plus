@@ -14,6 +14,7 @@ import {
     sendGroupReaction,
 } from '@icalingua/storage-providers/MessageReactions'
 import { createRecentPrivateMessageDeduplicator } from '@icalingua/storage-providers/MessageId'
+import { removeMessagesFromStorage } from '../utils/removeMessagesHelper'
 import BilibiliMiniApp from '@icalingua/types/BilibiliMiniApp'
 import IgnoreChatInfo from '@icalingua/types/IgnoreChatInfo'
 import LoginForm from '@icalingua/types/LoginForm'
@@ -2530,6 +2531,9 @@ const adapter = {
     },
     async hideMessage(roomId: number, messageId: string) {
         await storage.updateMessage(roomId, messageId, { hide: true, reveal: false })
+    },
+    async removeMessages(roomId: number, messageIds: (string | number)[]) {
+        return removeMessagesFromStorage(storage, roomId, messageIds)
     },
     async renewMessage(roomId: number, messageId: string, message: Message) {
         if (!isValidOicqMessageId(messageId)) {

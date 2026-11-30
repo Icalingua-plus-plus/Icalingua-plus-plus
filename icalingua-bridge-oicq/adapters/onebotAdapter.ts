@@ -14,6 +14,7 @@ import ChatGroup from '@icalingua/types/ChatGroup'
 import { FavoriteRequest, FavoriteResponse } from '@icalingua/types/Favorites'
 import { SelfProfileActionResult, SelfProfileResponse } from '@icalingua/types/SelfProfile'
 import clients from '../utils/clients'
+import { removeMessagesFromStorage } from '../utils/removeMessagesHelper'
 import IgnoreChatInfo from '@icalingua/types/IgnoreChatInfo'
 import getSysInfo from '../utils/getSysInfo'
 import {
@@ -1872,6 +1873,9 @@ const adapter: typeof oicqAdapter = {
     },
     async hideMessage(roomId: number, messageId: string) {
         await storage.updateMessage(roomId, messageId, { hide: true, reveal: false })
+    },
+    async removeMessages(roomId: number, messageIds: (string | number)[]) {
+        return removeMessagesFromStorage(storage, roomId, messageIds)
     },
     async revealMessage(roomId: number, messageId: string | number) {
         await storage.updateMessage(roomId, messageId, { hide: false, reveal: true })
