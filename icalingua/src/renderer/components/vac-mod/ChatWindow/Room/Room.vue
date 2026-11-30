@@ -162,6 +162,7 @@
                                 @reply="replyMessage(m, $event)"
                                 @inline-command="useMessageInlineCommand(m, $event)"
                                 :hide-chat-image-by-default="hideChatImageByDefault"
+                                :use-chat-image-thumbnail="useChatImageThumbnail"
                                 :hide-chat-video-by-default="hideChatVideoByDefault"
                                 :play-chat-video-in-new-window="playChatVideoInNewWindow"
                                 :local-image-viewer-by-default="localImageViewerByDefault"
@@ -257,6 +258,7 @@
                 :linkify="linkify"
                 :showForwardPanel="showForwardPanel"
                 :usePanguJs="usePanguJsRecv"
+                :use-chat-image-thumbnail="useChatImageThumbnail"
                 @reset-message="resetMessage"
                 @open-forward="$emit('open-forward', $event)"
             >
@@ -601,6 +603,7 @@ import getStaticPath from '../../../../../utils/getStaticPath'
 
 import ipc from '../../../../utils/ipc'
 import { buildRoomViewerImageList } from '../../../../utils/imageVisualKind'
+import { toQqImageOriginalUrl } from '../../../../utils/qqImageUrl'
 import { compareMessageOrder, messageIdKey } from '../../../../utils/messageOrder'
 import { createRendererLifecycleScope } from '../../../../utils/rendererLifecycleScope'
 import { detectMobile, iOSDevice } from '../../utils/mobileDetection'
@@ -730,6 +733,7 @@ export default {
             },
             optimizeMethod: 'infinite-loading',
             hideChatImageByDefault: false,
+            useChatImageThumbnail: true,
             hideChatVideoByDefault: false,
             playChatVideoInNewWindow: null,
             localImageViewerByDefault: false,
@@ -1112,14 +1116,18 @@ export default {
         this.lifecycleScope.onIpc('setHideChatImageByDefault', (_, hideChatImageByDefault) => {
             this.hideChatImageByDefault = hideChatImageByDefault
         })
-        const { hideChatVideoByDefault, playChatVideoInNewWindow } = await ipc.getSettings()
+        const { hideChatVideoByDefault, playChatVideoInNewWindow, useChatImageThumbnail } = await ipc.getSettings()
         this.hideChatVideoByDefault = hideChatVideoByDefault
         this.playChatVideoInNewWindow = playChatVideoInNewWindow
+        this.useChatImageThumbnail = typeof useChatImageThumbnail === 'boolean' ? useChatImageThumbnail : true
         this.lifecycleScope.onIpc('setHideChatVideoByDefault', (_, enabled) => {
             this.hideChatVideoByDefault = enabled
         })
         this.lifecycleScope.onIpc('setPlayChatVideoInNewWindow', (_, enabled) => {
             this.playChatVideoInNewWindow = enabled
+        })
+        this.lifecycleScope.onIpc('setUseChatImageThumbnail', (_, enabled) => {
+            this.useChatImageThumbnail = enabled
         })
         this.localImageViewerByDefault = (await ipc.getSettings()).localImageViewerByDefault
         this.lifecycleScope.onIpc('setLocalImageViewerByDefault', (_, localImageViewerByDefault) => {
@@ -2886,14 +2894,15 @@ export default {
         },
         async openMessageImage({ url, messageId, imageIndex }) {
             const messages = this.messages
+            const originalUrl = toQqImageOriginalUrl(url)
             const { singleImageMode } = await ipc.getSettings()
             if (singleImageMode || this.localImageViewerByDefault) {
-                ipcRenderer.send('openImage', url, this.localImageViewerByDefault)
+                ipcRenderer.send('openImage', originalUrl, this.localImageViewerByDefault)
                 return
             }
 
             const { targetUrl, urlList } = buildRoomViewerImageList(messages, {
-                url,
+                url: originalUrl,
                 messageId,
                 imageIndex,
             })

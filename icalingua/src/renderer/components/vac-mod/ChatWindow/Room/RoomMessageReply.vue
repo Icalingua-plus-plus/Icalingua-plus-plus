@@ -2,7 +2,7 @@
     <transition name="vac-slide-up">
         <div v-if="messageReply" class="vac-reply-container">
             <div class="vac-reply-box">
-                <img v-if="isImageFile" :src="messageReply.file.url" class="vac-image-reply" />
+                <img v-if="isImageFile" :src="replyImageUrl" class="vac-image-reply" @error="onReplyImageError" />
                 <div class="vac-reply-info">
                     <div class="vac-reply-username">
                         {{ messageReply.username || replySenderId }}
@@ -37,6 +37,8 @@
 import SvgIcon from '../../components/SvgIcon'
 import FormatMessage from '../../components/FormatMessage'
 import { parseReplySenderId } from '../../utils/parseReplySenderId'
+import { shouldUseMessageImageThumbnail } from '../../../../utils/imageVisualKind'
+import { toQqImageOriginalUrl, toQqImageThumbnailUrl } from '../../../../utils/qqImageUrl'
 
 const { isImageFile } = require('../../utils/mediaFile')
 
@@ -53,6 +55,13 @@ export default {
         linkify: { type: Boolean, default: true },
         showForwardPanel: { type: Boolean, required: true },
         usePanguJs: { type: Boolean, required: false, default: false },
+        useChatImageThumbnail: { type: Boolean, default: true },
+    },
+
+    data() {
+        return {
+            fallbackOriginalForUrl: '',
+        }
     },
 
     computed: {
@@ -61,6 +70,27 @@ export default {
         },
         replySenderId() {
             return parseReplySenderId(this.messageReply)
+        },
+        useThumbnail() {
+            return (
+                this.useChatImageThumbnail &&
+                this.fallbackOriginalForUrl !== this.messageReply?.file?.url &&
+                shouldUseMessageImageThumbnail(this.messageReply?.file, true)
+            )
+        },
+        replyImageUrl() {
+            const url = this.messageReply?.file?.url
+            if (!url) return ''
+            return this.useThumbnail ? toQqImageThumbnailUrl(url) : toQqImageOriginalUrl(url)
+        },
+    },
+
+    methods: {
+        onReplyImageError() {
+            const currentUrl = this.messageReply?.file?.url
+            if (currentUrl && this.useThumbnail && toQqImageOriginalUrl(currentUrl) !== this.replyImageUrl) {
+                this.fallbackOriginalForUrl = currentUrl
+            }
         },
     },
 }

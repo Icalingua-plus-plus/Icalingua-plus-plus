@@ -119,6 +119,7 @@ const defaultConfig: AllConfig = {
     optimizeMethod: 'infinite-loading',
     silentFetchHistory: false,
     hideChatImageByDefault: false,
+    useChatImageThumbnail: true,
     hideChatVideoByDefault: false,
     playChatVideoInNewWindow: true,
     disableChatGroups: false,

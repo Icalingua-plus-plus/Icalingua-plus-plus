@@ -186,6 +186,16 @@
                         </div>
                         <div class="setting-row">
                             <div class="setting-copy">
+                                <strong>聊天图片默认加载缩略图</strong>
+                                <span>聊天界面和图片列表优先显示压缩后的预览图，点开大图后再加载原图</span>
+                            </div>
+                            <el-switch
+                                :value="settings.useChatImageThumbnail"
+                                @change="updateSetting('useChatImageThumbnail', $event)"
+                            />
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-copy">
                                 <strong>默认隐藏聊天视频</strong>
                                 <span>减少媒体较多的会话的流量消耗</span>
                             </div>

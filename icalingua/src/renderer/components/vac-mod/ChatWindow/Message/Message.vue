@@ -109,6 +109,7 @@
                             :showForwardPanel="showForwardPanel"
                             :forward-res-id="forwardResId"
                             :hide-chat-image-by-default="hideChatImageByDefault"
+                            :use-chat-image-thumbnail="useChatImageThumbnail"
                             :local-image-viewer-by-default="localImageViewerByDefault"
                             :usePanguJs="usePanguJs"
                             @open-forward="$emit('open-forward', $event)"
@@ -150,6 +151,7 @@
                                     :image-hover="imageHover"
                                     :showForwardPanel="showForwardPanel"
                                     :hide-chat-image-by-default="hideChatImageByDefault"
+                                    :use-chat-image-thumbnail="useChatImageThumbnail"
                                     :local-image-viewer-by-default="localImageViewerByDefault"
                                     :message-id="message._id"
                                     :image-index="part.fileIndex"
@@ -188,6 +190,7 @@
                                 :image-hover="imageHover"
                                 :showForwardPanel="showForwardPanel"
                                 :hide-chat-image-by-default="hideChatImageByDefault"
+                                :use-chat-image-thumbnail="useChatImageThumbnail"
                                 :local-image-viewer-by-default="localImageViewerByDefault"
                                 :message-id="message._id"
                                 :image-index="i"
@@ -206,6 +209,7 @@
                             :image-hover="imageHover"
                             :showForwardPanel="showForwardPanel"
                             :hide-chat-image-by-default="hideChatImageByDefault"
+                            :use-chat-image-thumbnail="useChatImageThumbnail"
                             :local-image-viewer-by-default="localImageViewerByDefault"
                             :message-id="message._id"
                             :image-index="0"
@@ -405,6 +409,7 @@ export default {
         linkify: { type: Boolean, default: true },
         forwardResId: { type: String, required: false },
         hideChatImageByDefault: { type: Boolean, required: true },
+        useChatImageThumbnail: { type: Boolean, default: true },
         hideChatVideoByDefault: { type: Boolean, required: true },
         playChatVideoInNewWindow: { type: Boolean, default: null },
         localImageViewerByDefault: { type: Boolean, required: true },

@@ -282,6 +282,11 @@ const ui = {
     setHideChatImageByDefault(enabled: boolean) {
         sendToMainWindow('setHideChatImageByDefault', enabled)
     },
+    setUseChatImageThumbnail(enabled: boolean) {
+        for (const win of BrowserWindow.getAllWindows()) {
+            sendToWindow(win, 'setUseChatImageThumbnail', enabled)
+        }
+    },
     setHideChatVideoByDefault(enabled: boolean) {
         for (const win of BrowserWindow.getAllWindows()) {
             sendToWindow(win, 'setHideChatVideoByDefault', enabled)

@@ -36,10 +36,11 @@
                             @contextmenu.prevent="showContextMenu($event, img)"
                         >
                             <img
-                                :src="img.url"
+                                :src="getDisplayImageUrl(img)"
                                 loading="lazy"
+                                referrerpolicy="no-referrer"
                                 :class="{ 'flash-image': img.flash }"
-                                @error="handleImageError"
+                                @error="handleImageError(img)"
                             />
                             <div v-if="img.flash" class="flash-indicator">
                                 <i class="el-icon-lightning"></i>
@@ -77,12 +78,17 @@ import {
     isMessageImageFile,
     isMessageImageSticker,
     matchesGalleryMode,
+    shouldUseMessageImageThumbnail,
 } from '../utils/imageVisualKind'
 import { getNextMessagePage } from '../utils/messageOrder'
+import { extractNtPicParams, toQqImageOriginalUrl, toQqImageThumbnailUrl } from '../utils/qqImageUrl'
+import { createRendererLifecycleScope } from '../utils/rendererLifecycleScope'
 import '../utils/themes'
 
 // 限制单轮连续自动补页上限，避免在几乎只有另一类媒体的大群里无限扫库
 const MAX_AUTO_FILL_PAGES = 10
+const IMAGE_LOAD_FAILED_PLACEHOLDER =
+    'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect fill="%23ddd" width="100" height="100"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%23999" font-size="12">加载失败</text></svg>'
 
 export default {
     name: 'ImageGalleryView',
@@ -92,6 +98,7 @@ export default {
             roomName: '',
             images: [],
             activeMode: 'all',
+            useChatImageThumbnail: true,
             loading: false,
             noMore: false,
             nextPage: 0,
@@ -138,13 +145,24 @@ export default {
         },
     },
     async created() {
+        this.lifecycleScope = createRendererLifecycleScope()
+        this.lifecycleScope.onIpc('setUseChatImageThumbnail', (_, enabled) => {
+            this.useChatImageThumbnail = enabled
+        })
         this.roomId = Number(this.$route.params.roomId)
         this.roomName = decodeURIComponent(this.$route.params.roomName || '聊天')
         document.title = `${this.roomName} 的聊天图片`
+        try {
+            const settings = await ipc.getSettings()
+            this.useChatImageThumbnail = settings.useChatImageThumbnail !== false
+        } catch (e) {
+            console.error('获取图片缩略图设置失败:', e)
+        }
         await this.loadImages()
     },
     beforeDestroy() {
         this.loadGeneration++
+        this.lifecycleScope?.dispose()
     },
     methods: {
         async loadImages(isAutoFill = false) {
@@ -203,6 +221,7 @@ export default {
                             id: `${typeof msg._id}:${msg._id}-${imgIndex}`,
                             url: file.url,
                             type: file.type,
+                            file,
                             isSticker: isMessageImageSticker(file),
                             flash: msg.flash || false,
                             time: msg.time,
@@ -210,6 +229,9 @@ export default {
                             monthLabel,
                             message: msg,
                             imgIndex,
+                            ntRetried: false,
+                            thumbnailFallback: false,
+                            loadFailed: false,
                         })
                         imgIndex++
                     }
@@ -271,9 +293,47 @@ export default {
             // 调用 openImage IPC
             ipcRenderer.send('openImage', targetUrl, false, urlList)
         },
-        handleImageError(e) {
-            e.target.src =
-                'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect fill="%23ddd" width="100" height="100"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%23999" font-size="12">加载失败</text></svg>'
+        getDisplayImageUrl(img) {
+            if (img.loadFailed) return IMAGE_LOAD_FAILED_PLACEHOLDER
+            if (
+                this.useChatImageThumbnail &&
+                !img.thumbnailFallback &&
+                shouldUseMessageImageThumbnail({ ...img.file, url: img.url }, true)
+            ) {
+                return toQqImageThumbnailUrl(img.url)
+            }
+            return toQqImageOriginalUrl(img.url)
+        },
+        async handleImageError(img) {
+            if (!img || img.loadFailed) return
+
+            const currentUrl = img.url
+            const ntParams = extractNtPicParams(currentUrl)
+            if (!img.ntRetried && ntParams) {
+                img.ntRetried = true
+                try {
+                    const newUrl = await ipc.getNTPicURLbyFileid(ntParams.fileId, ntParams.appid)
+                    if (newUrl && newUrl !== currentUrl) {
+                        img.url = newUrl
+                        img.thumbnailFallback = false
+                        return
+                    }
+                } catch (e) {
+                    console.error('图片墙刷新图片链接失败:', e)
+                }
+            }
+
+            if (
+                this.useChatImageThumbnail &&
+                !img.thumbnailFallback &&
+                shouldUseMessageImageThumbnail({ ...img.file, url: currentUrl }, true) &&
+                toQqImageOriginalUrl(currentUrl) !== toQqImageThumbnailUrl(currentUrl)
+            ) {
+                img.thumbnailFallback = true
+                return
+            }
+
+            img.loadFailed = true
         },
         showContextMenu(event, img) {
             ipcRenderer.send('popupImageGalleryMenu', {
@@ -281,7 +341,7 @@ export default {
                 y: event.screenY,
                 roomId: this.roomId,
                 messageId: img.message._id,
-                imageUrl: img.url,
+                imageUrl: toQqImageOriginalUrl(img.url),
             })
         },
     },

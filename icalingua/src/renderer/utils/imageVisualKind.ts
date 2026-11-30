@@ -1,4 +1,5 @@
 import Message from '@icalingua/types/Message'
+import { shouldUseQqImageThumbnail, toQqImageOriginalUrl, toQqImageThumbnailUrl } from './qqImageUrl'
 
 export type ImageGalleryMode = 'all' | 'photos' | 'stickers'
 export type ImageVisualKind = 'photo' | 'sticker'
@@ -100,6 +101,27 @@ export const isMessageImageSticker = (file: ImageLikeFile | null | undefined): b
 export const classifyMessageImage = (file: ImageLikeFile | null | undefined): ImageVisualKind =>
     isMessageImageSticker(file) ? 'sticker' : 'photo'
 
+export const shouldUseMessageImageThumbnail = (file: ImageLikeFile | null | undefined, enabled = true): boolean => {
+    if (!isMessageImageFile(file)) return false
+    return shouldUseQqImageThumbnail(
+        {
+            url: file.url,
+            type: file.type,
+            name: file.name,
+            isSticker: isMessageImageSticker(file),
+        },
+        enabled,
+    )
+}
+
+export const resolveMessagePreviewImageUrl = (file: ImageLikeFile | null | undefined, useThumbnail = true): string => {
+    if (!isMessageImageFile(file)) return file?.url || ''
+    if (shouldUseMessageImageThumbnail(file, useThumbnail)) {
+        return toQqImageThumbnailUrl(file.url)
+    }
+    return toQqImageOriginalUrl(file.url)
+}
+
 export const matchesGalleryMode = (isSticker: boolean, mode: ImageGalleryMode): boolean => {
     if (mode === 'photos') return !isSticker
     if (mode === 'stickers') return isSticker
@@ -129,7 +151,8 @@ export const buildRoomViewerImageList = (
     messages: Message[],
     target: { url: string; messageId: string | number; imageIndex: number },
 ): { targetUrl: string; urlList: string[] } => {
-    const targetUrl = formatViewerImageUrl(target.url, target.messageId, target.imageIndex)
+    const normalizedTargetUrl = toQqImageOriginalUrl(target.url)
+    const targetUrl = formatViewerImageUrl(normalizedTargetUrl, target.messageId, target.imageIndex)
     const targetMsgId = String(target.messageId)
 
     let targetFile: ImageLikeFile | null = null
@@ -143,7 +166,7 @@ export const buildRoomViewerImageList = (
                 targetFile = file
                 break
             }
-            if (!fallbackFile && file.url === target.url) {
+            if (!fallbackFile && toQqImageOriginalUrl(file.url) === normalizedTargetUrl) {
                 fallbackFile = file
             }
         }
@@ -161,7 +184,7 @@ export const buildRoomViewerImageList = (
             if (!isMessageImageFile(file)) continue
             const isTarget = msgId === targetMsgId && index === target.imageIndex
             if (isTarget || isMessageImageSticker(file) === targetIsSticker) {
-                urlList.push(formatViewerImageUrl(file.url, message._id, index))
+                urlList.push(formatViewerImageUrl(toQqImageOriginalUrl(file.url), message._id, index))
             }
         }
     }
@@ -179,7 +202,7 @@ export const buildGalleryViewerImageList = (
     items: GalleryViewerItem[],
     target: GalleryViewerItem,
 ): { targetUrl: string; urlList: string[] } => {
-    const targetUrl = formatViewerImageUrl(target.url, target.message._id, target.imgIndex)
+    const targetUrl = formatViewerImageUrl(toQqImageOriginalUrl(target.url), target.message._id, target.imgIndex)
     const targetMsgId = String(target.message._id)
 
     const urlList = items
@@ -187,7 +210,7 @@ export const buildGalleryViewerImageList = (
             const isTarget = String(item.message._id) === targetMsgId && item.imgIndex === target.imgIndex
             return isTarget || item.isSticker === target.isSticker
         })
-        .map((item) => formatViewerImageUrl(item.url, item.message._id, item.imgIndex))
+        .map((item) => formatViewerImageUrl(toQqImageOriginalUrl(item.url), item.message._id, item.imgIndex))
 
     if (!urlList.includes(targetUrl)) {
         return { targetUrl, urlList: [targetUrl] }

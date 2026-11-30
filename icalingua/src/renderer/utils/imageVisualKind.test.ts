@@ -7,6 +7,8 @@ import {
     classifyMessageImage,
     isMessageImageSticker,
     matchesGalleryMode,
+    resolveMessagePreviewImageUrl,
+    shouldUseMessageImageThumbnail,
 } from './imageVisualKind'
 
 const createMessage = (_id: string | number, files: Message['files'], extra: Partial<Message> = {}): Message => ({
@@ -208,5 +210,68 @@ test('buildGalleryViewerImageList separates photos and stickers and keeps duplic
             'https://example.com/s.png&message_id=g2&img_index=0',
             'https://example.com/s.png&message_id=g4&img_index=0',
         ],
+    })
+})
+
+test('resolveMessagePreviewImageUrl uses thumbnails for QQ photos and skips stickers/GIFs', () => {
+    const ntPhoto = {
+        type: 'image/jpeg',
+        url: 'https://multimedia.nt.qq.com.cn/download?appid=1407&fileid=EhQ123&spec=0',
+        isFace: false,
+    }
+    assert.equal(shouldUseMessageImageThumbnail(ntPhoto, true), true)
+    assert.equal(
+        resolveMessagePreviewImageUrl(ntPhoto, true),
+        'https://multimedia.nt.qq.com.cn/download?appid=1407&fileid=EhQ123&spec=720',
+    )
+    assert.equal(resolveMessagePreviewImageUrl(ntPhoto, false), ntPhoto.url)
+
+    const legacySticker = {
+        type: 'image/jpeg',
+        url: 'https://gchat.qpic.cn/gchatpic_new/0/0-0-STICKER/0',
+        isFace: true,
+    }
+    assert.equal(shouldUseMessageImageThumbnail(legacySticker, true), false)
+    assert.equal(resolveMessagePreviewImageUrl(legacySticker, true), legacySticker.url)
+
+    const gifPhoto = {
+        type: 'image/gif',
+        url: 'https://gchat.qpic.cn/gchatpic_new/0/0-0-ANIM/0',
+        width: 1280,
+        height: 720,
+    }
+    assert.equal(shouldUseMessageImageThumbnail(gifPhoto, true), false)
+    assert.equal(resolveMessagePreviewImageUrl(gifPhoto, true), gifPhoto.url)
+})
+
+test('viewer image list builders always normalize QQ thumbnail URLs back to original spec', () => {
+    const ntThumb = 'https://multimedia.nt.qq.com.cn/download?appid=1407&fileid=EhQ1&rkey=abc&spec=720'
+    const ntOrig = 'https://multimedia.nt.qq.com.cn/download?appid=1407&fileid=EhQ1&rkey=abc&spec=0'
+    const legacyThumb = 'https://gchat.qpic.cn/gchatpic_new/0/0-0-PHOTO2/720'
+    const legacyOrig = 'https://gchat.qpic.cn/gchatpic_new/0/0-0-PHOTO2/0'
+
+    const messages: Message[] = [
+        createMessage('m1', [{ type: 'image/jpeg', url: ntThumb, isFace: false }]),
+        createMessage('m2', [{ type: 'image/jpeg', url: legacyThumb, isFace: false }]),
+    ]
+    assert.deepEqual(
+        buildRoomViewerImageList(messages, {
+            url: ntThumb,
+            messageId: 'm1',
+            imageIndex: 0,
+        }),
+        {
+            targetUrl: `${ntOrig}&message_id=m1&img_index=0`,
+            urlList: [`${ntOrig}&message_id=m1&img_index=0`, `${legacyOrig}&message_id=m2&img_index=0`],
+        },
+    )
+
+    const galleryItems = [
+        { url: ntThumb, isSticker: false, message: { _id: 'g1' }, imgIndex: 0 },
+        { url: legacyThumb, isSticker: false, message: { _id: 'g2' }, imgIndex: 0 },
+    ]
+    assert.deepEqual(buildGalleryViewerImageList(galleryItems, galleryItems[0]), {
+        targetUrl: `${ntOrig}&message_id=g1&img_index=0`,
+        urlList: [`${ntOrig}&message_id=g1&img_index=0`, `${legacyOrig}&message_id=g2&img_index=0`],
     })
 })

@@ -102,6 +102,7 @@ const SETTINGS_BOOLEAN_KEYS = new Set([
     'custom',
     'linkify',
     'hideChatImageByDefault',
+    'useChatImageThumbnail',
     'hideChatVideoByDefault',
     'playChatVideoInNewWindow',
     'disableQLottie',
@@ -222,6 +223,7 @@ ipcMain.handle('updateSettings', async (event, patch: Record<string, any>) => {
     if (changed.has('clearRoomsBehavior')) ui.setClearRoomsBehavior(config.clearRoomsBehavior)
     if (changed.has('optimizeMethod')) ui.setOptimizeMethodSetting(config.optimizeMethod)
     if (changed.has('hideChatImageByDefault')) ui.setHideChatImageByDefault(config.hideChatImageByDefault)
+    if (changed.has('useChatImageThumbnail')) ui.setUseChatImageThumbnail(config.useChatImageThumbnail)
     if (changed.has('hideChatVideoByDefault')) ui.setHideChatVideoByDefault(config.hideChatVideoByDefault)
     if (changed.has('playChatVideoInNewWindow')) {
         for (const win of BrowserWindow.getAllWindows()) {

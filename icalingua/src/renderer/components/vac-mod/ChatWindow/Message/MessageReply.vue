@@ -32,7 +32,7 @@
                     @click="openImage(part.file, $event)"
                 >
                     <el-image
-                        :src="part.file.url"
+                        :src="getReplyImageUrl(part.file)"
                         fit="cover"
                         referrer-policy="no-referrer"
                         class="vac-message-image-reply"
@@ -64,7 +64,7 @@
                 @click="openImage(message.replyMessage.file, $event)"
             >
                 <el-image
-                    :src="message.replyMessage.file.url"
+                    :src="getReplyImageUrl(message.replyMessage.file)"
                     fit="cover"
                     referrer-policy="no-referrer"
                     class="vac-message-image-reply"
@@ -98,6 +98,8 @@ import FormatMessage from '../../components/FormatMessage'
 import { ipcRenderer } from 'electron'
 import { getOrderedMessageParts } from '../../utils/messageMediaOrder'
 import { parseReplySenderId } from '../../utils/parseReplySenderId'
+import { shouldUseMessageImageThumbnail } from '../../../../utils/imageVisualKind'
+import { extractNtPicParams, toQqImageOriginalUrl, toQqImageThumbnailUrl } from '../../../../utils/qqImageUrl'
 
 const { isImageFile } = require('../../utils/mediaFile')
 
@@ -111,6 +113,7 @@ export default {
         showForwardPanel: { type: Boolean, required: true },
         forwardResId: { type: String, required: false },
         hideChatImageByDefault: { type: Boolean, required: true },
+        useChatImageThumbnail: { type: Boolean, default: true },
         localImageViewerByDefault: { type: Boolean, required: true },
         usePanguJs: { type: Boolean, required: false, default: false },
     },
@@ -118,6 +121,7 @@ export default {
     data() {
         return {
             retriedFileIds: new Set(),
+            fallbackOriginalUrls: new Set(),
         }
     },
 
@@ -138,38 +142,54 @@ export default {
             if (this.showForwardPanel) return
             this.$emit('scroll-to-message', this.message.replyMessage._id)
         },
-        async onReplyImageError(file) {
+        getReplyImageUrl(file) {
+            const url = file?.url
+            if (!url) return ''
             if (
-                !file ||
-                !file.url ||
-                (!file.url.startsWith('https://multimedia.nt.qq.com.cn/download') &&
-                    !file.url.startsWith('https://gchat.qpic.cn/download'))
+                this.useChatImageThumbnail &&
+                !this.fallbackOriginalUrls.has(url) &&
+                shouldUseMessageImageThumbnail(file, true)
             ) {
-                return
+                return toQqImageThumbnailUrl(url)
+            }
+            return toQqImageOriginalUrl(url)
+        },
+        async onReplyImageError(file) {
+            const currentUrl = file?.url
+            if (!currentUrl) return
+
+            const ntParams = extractNtPicParams(currentUrl)
+            if (ntParams) {
+                try {
+                    const retryKey = `${ntParams.appid}:${ntParams.fileId}`
+                    if (!this.retriedFileIds.has(retryKey)) {
+                        this.retriedFileIds.add(retryKey)
+                        const newUrl = await ipcRenderer.invoke('getNTPicURLbyFileid', ntParams.fileId, ntParams.appid)
+                        if (newUrl && newUrl !== currentUrl) {
+                            this.fallbackOriginalUrls.delete(currentUrl)
+                            file.url = newUrl
+                            this.$forceUpdate()
+                            return
+                        }
+                    }
+                } catch (e) {
+                    console.error('回复图片刷新链接失败:', e)
+                }
             }
 
-            try {
-                const u = new URL(file.url)
-                const fileid = u.searchParams.get('fileid')
-                const appid = u.searchParams.get('appid') || '1407'
-                if (!fileid) return
-
-                const retryKey = `${appid}:${fileid}`
-                if (this.retriedFileIds.has(retryKey)) return
-                this.retriedFileIds.add(retryKey)
-
-                const newUrl = await ipcRenderer.invoke('getNTPicURLbyFileid', fileid, appid)
-                if (newUrl && newUrl !== file.url) {
-                    file.url = newUrl
-                    this.$forceUpdate()
-                }
-            } catch (e) {
-                console.error('回复图片刷新链接失败:', e)
+            if (
+                this.useChatImageThumbnail &&
+                !this.fallbackOriginalUrls.has(currentUrl) &&
+                shouldUseMessageImageThumbnail(file, true) &&
+                toQqImageOriginalUrl(currentUrl) !== toQqImageThumbnailUrl(currentUrl)
+            ) {
+                this.fallbackOriginalUrls.add(currentUrl)
+                this.$forceUpdate()
             }
         },
         openImage(file, e) {
             if (this.showForwardPanel) return
-            ipcRenderer.send('openImage', file.url, this.localImageViewerByDefault)
+            ipcRenderer.send('openImage', toQqImageOriginalUrl(file.url), this.localImageViewerByDefault)
             e.stopPropagation()
         },
     },

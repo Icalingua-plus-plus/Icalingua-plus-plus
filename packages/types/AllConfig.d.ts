@@ -34,6 +34,7 @@ type AllConfig = {
     optimizeMethod: string
     silentFetchHistory: boolean
     hideChatImageByDefault: boolean
+    useChatImageThumbnail: boolean
     hideChatVideoByDefault: boolean
     playChatVideoInNewWindow: boolean
     disableChatGroups: boolean
