@@ -8,6 +8,7 @@ import Message from '@icalingua/types/Message'
 import { MessagePagination } from '@icalingua/types/MessagePage'
 import SQLStorageProvider, { MessageSearchIndexFactory } from './SQLStorageProvider'
 import { SQLiteSearchMessage, SQLiteMessageSearchTimesOptions } from './SQLiteMessageSearchIndex'
+import { createRecentPrivateMessageDeduplicator, getPrivateMessageDedupInfo } from './MessageId'
 
 test('search cursors preserve equal-time matches and skip newly inserted results above the cursor', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'icalingua-sql-search-cursor-'))
@@ -593,6 +594,176 @@ test('getMessage and fetchMessagesAround resolve equivalent Milky group and priv
         assert.deepEqual(
             privateAround.map((m) => m.content),
             ['p-before', 'p-target', 'p-after'],
+        )
+    } finally {
+        await provider.close()
+        fs.rmSync(directory, { recursive: true, force: true })
+    }
+})
+
+const encodeTestC2CId = (peerId: number, seq: number, random: number, time: number, flag: number): string => {
+    const buf = Buffer.alloc(17)
+    buf.writeUInt32BE(peerId >>> 0, 0)
+    buf.writeUInt32BE(seq >>> 0, 4)
+    buf.writeUInt32BE(random >>> 0, 8)
+    buf.writeUInt32BE(time >>> 0, 12)
+    buf.writeUInt8(flag & 0xff, 16)
+    return buf.toString('base64')
+}
+
+const encodeTestGroupId = (
+    groupId: number,
+    senderId: number,
+    seq: number,
+    random: number,
+    time: number,
+    pkt = 1,
+): string => {
+    const buf = Buffer.alloc(21)
+    buf.writeUInt32BE(groupId >>> 0, 0)
+    buf.writeUInt32BE(senderId >>> 0, 4)
+    buf.writeUInt32BE(seq >>> 0, 8)
+    buf.writeUInt32BE(random >>> 0, 12)
+    buf.writeUInt32BE(time >>> 0, 16)
+    buf.writeUInt8(pkt & 0xff, 20)
+    return buf.toString('base64')
+}
+
+test('private C2C message deduplicator suppresses 1s drift but preserves distinct, Milky, and expired entries', () => {
+    const t0 = 1795958282
+    const syncId = encodeTestC2CId(1437933815, 9897, 600911420, t0, 1)
+    const sendEchoId = encodeTestC2CId(1437933815, 9897, 600911420, t0 + 1, 1)
+    const beyondDriftId = encodeTestC2CId(1437933815, 9897, 600911420, t0 + 6, 1)
+    const diffRandomId = encodeTestC2CId(1437933815, 9897, 600911421, t0 + 1, 1)
+    const diffSeqId = encodeTestC2CId(1437933815, 9898, 600911420, t0 + 1, 1)
+    const diffFlagId = encodeTestC2CId(1437933815, 9897, 600911420, t0 + 1, 0)
+    const milkyId = encodeTestC2CId(1437933815, 9897, 0, 0, 1)
+    const groupId = encodeTestGroupId(10001, 762300446, 123, 456, t0)
+
+    assert.deepEqual(getPrivateMessageDedupInfo(syncId), {
+        key: '1437933815:9897:600911420:1',
+        time: t0,
+    })
+    assert.equal(getPrivateMessageDedupInfo(milkyId), null)
+    assert.equal(getPrivateMessageDedupInfo(groupId), null)
+
+    const dedup = createRecentPrivateMessageDeduplicator(1000, 100)
+    assert.equal(dedup.claim(syncId, 10_000), true)
+    assert.equal(dedup.claim(sendEchoId, 10_100), false)
+    assert.equal(dedup.claim(beyondDriftId, 10_100), true)
+    assert.equal(dedup.claim(diffRandomId, 10_100), true)
+    assert.equal(dedup.claim(diffSeqId, 10_100), true)
+    assert.equal(dedup.claim(diffFlagId, 10_100), true)
+    assert.equal(dedup.claim(milkyId, 10_100), true)
+    assert.equal(dedup.claim(milkyId, 10_100), true)
+    assert.equal(dedup.claim(groupId, 10_100), true)
+    assert.equal(dedup.claim(groupId, 10_100), true)
+
+    // After TTL expires, the same key can be claimed again
+    const freshDedup = createRecentPrivateMessageDeduplicator(1000, 100)
+    assert.equal(freshDedup.claim(syncId, 10_000), true)
+    assert.equal(freshDedup.claim(sendEchoId, 11_001), true)
+})
+
+test('SQLStorageProvider deduplicates time-drifted C2C messages in addMessage and addMessages', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'icalingua-sql-c2c-dedup-'))
+    const searchIndex = {
+        get isReady() {
+            return true
+        },
+        async open() {},
+        async close() {},
+        async requestRebuild() {},
+        async searchTimes() {
+            return []
+        },
+    }
+    const provider = new SQLStorageProvider(
+        'c2c-dedup-test',
+        'sqlite3',
+        { dataPath: directory },
+        (error) => {
+            throw error
+        },
+        () => searchIndex as ReturnType<MessageSearchIndexFactory>,
+    )
+
+    try {
+        await provider.connect()
+        const roomId = 1437933815
+        const t1 = 1795958282
+        const id1a = encodeTestC2CId(roomId, 9897, 600911420, t1, 1)
+        const id1b = encodeTestC2CId(roomId, 9897, 600911420, t1 + 1, 1)
+
+        await provider.addMessage(roomId, {
+            _id: id1a,
+            senderId: 762300446,
+            username: '北原七七',
+            content: '额度锐减中...',
+            time: t1 * 1000,
+            timestamp: '21:18:02',
+            files: [],
+        } as any)
+        await provider.addMessage(roomId, {
+            _id: id1b,
+            senderId: 762300446,
+            username: 'You',
+            content: '额度锐减中...',
+            time: (t1 + 1) * 1000,
+            timestamp: '21:18:03',
+            files: [],
+        } as any)
+
+        // Batch containing drifted pair + distinct message + Milky message (time=0)
+        const t2 = 1795958287
+        const id2b = encodeTestC2CId(roomId, 9898, 445954575, t2 + 1, 1)
+        const id2a = encodeTestC2CId(roomId, 9898, 445954575, t2, 1)
+        const id3 = encodeTestC2CId(roomId, 9907, 4285823008, t2 + 3, 1)
+        const milkyId = encodeTestC2CId(roomId, 9908, 0, 0, 1)
+
+        await provider.addMessages(roomId, [
+            {
+                _id: id2b,
+                senderId: 762300446,
+                username: 'You',
+                content: '四个任务在跑',
+                time: (t2 + 1) * 1000,
+                timestamp: '21:18:08',
+                files: [],
+            } as any,
+            {
+                _id: id2a,
+                senderId: 762300446,
+                username: '北原七七',
+                content: '四个任务在跑',
+                time: t2 * 1000,
+                timestamp: '21:18:07',
+                files: [],
+            } as any,
+            {
+                _id: id3,
+                senderId: 762300446,
+                username: 'You',
+                content: '我的天啊',
+                time: (t2 + 3) * 1000,
+                timestamp: '21:18:10',
+                files: [],
+            } as any,
+            {
+                _id: milkyId,
+                senderId: 762300446,
+                username: 'You',
+                content: 'milky msg',
+                time: (t2 + 4) * 1000,
+                timestamp: '21:18:11',
+                files: [],
+            } as any,
+        ])
+
+        const rows = await provider.db('messages').where('roomId', roomId).orderBy('time', 'asc')
+        assert.deepEqual(
+            rows.map((r: any) => r._id),
+            [id1a, id2a, id3, milkyId],
         )
     } finally {
         await provider.close()
