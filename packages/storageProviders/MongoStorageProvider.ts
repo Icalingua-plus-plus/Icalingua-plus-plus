@@ -19,7 +19,13 @@ import {
     tryMigrateLegacyAtMessage,
 } from './LegacyAtMigration'
 import { compareSearchIdsAsStrings, compareSearchPositions, normalizeSearchText } from './MessageSearchIndex'
-import { decodeMessageId, flipPrivateMessageSelfFlag, messageIdTime, messageIdsEquivalent } from './MessageId'
+import {
+    decodeMessageId,
+    getExactEquivalentMessageIdCandidates,
+    messageIdTime,
+    messageIdsEquivalent,
+    PRIVATE_MESSAGE_DEDUP_MAX_TIME_DRIFT_SEC,
+} from './MessageId'
 import SQLiteMessageSearchIndexWorker, {
     SQLiteSearchMessage,
     SQLiteSearchTimeCount,
@@ -1198,39 +1204,31 @@ export default class MongoStorageProvider implements StorageProvider {
         const decoded = decodeMessageId(messageId)
         if (!decoded) return null
 
-        if (decoded.type === 'private') {
-            const flippedId = flipPrivateMessageSelfFlag(messageId)
-            if (flippedId) {
-                const flippedMessage = await collection.findOne(this.messageIdQuery(flippedId))
-                if (flippedMessage) return flippedMessage
-            }
+        const exactCandidates = getExactEquivalentMessageIdCandidates(messageId)
+        if (exactCandidates.length) {
+            const candidateMessage = await collection.findOne({ _id: { $in: exactCandidates } })
+            if (candidateMessage) return candidateMessage
         }
 
         const time = messageIdTime(messageId)
         if (time !== null) {
             const targetTime = time * 1000
+            const windowMs = PRIVATE_MESSAGE_DEDUP_MAX_TIME_DRIFT_SEC * 1000
             const candidates = await collection
-                .find({ time: { $gte: targetTime - 2000, $lte: targetTime + 2000 } })
+                .find({ time: { $gte: targetTime - windowMs, $lte: targetTime + windowMs } })
                 .sort({ time: 1 })
                 .toArray()
             return candidates.find((candidate) => messageIdsEquivalent(candidate._id, messageId)) || null
         }
 
-        // Milky 消息 ID 的 time 字段固定为 0，分批仅投影 _id 从新到旧匹配等效记录后再取整条文档
-        const batchSize = 2000
-        for (let offset = 0; ; offset += batchSize) {
-            const rows = await collection
-                .find({}, { projection: { _id: 1 }, collation: { locale: 'simple' }, sort: newestMessageSort })
-                .skip(offset)
-                .limit(batchSize)
-                .toArray()
-            if (!rows.length) return null
-            const matched = rows.find((row) => messageIdsEquivalent(row._id, messageId))
-            if (matched) {
-                return (await collection.findOne(this.messageIdQuery(matched._id))) || null
-            }
-            if (rows.length < batchSize) return null
-        }
+        // 仅在缺失时间戳提示（time === 0）时有界扫描最近消息，避免全集合 skip 翻页
+        const rows = await collection
+            .find({}, { projection: { _id: 1 }, collation: { locale: 'simple' }, sort: newestMessageSort })
+            .limit(2000)
+            .toArray()
+        const matched = rows.find((row) => messageIdsEquivalent(row._id, messageId))
+        if (!matched) return null
+        return (await collection.findOne(this.messageIdQuery(matched._id))) || null
     }
 
     getMessage(roomId: number, messageId: string): Promise<Message> {

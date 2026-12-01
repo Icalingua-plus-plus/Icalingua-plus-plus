@@ -880,3 +880,132 @@ test('removeMessages deletes normal, recalled, system and time-drifted messages 
         fs.rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('getMessage resolves Milky IDs carrying time hints in O(1) and keeps time=0 fallback bounded without offset', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'icalingua-sql-milky-bounded-'))
+    const provider = new SQLStorageProvider(
+        'milky-bounded-test',
+        'sqlite3',
+        { dataPath: directory },
+        (error) => {
+            throw error
+        },
+        () =>
+            ({
+                open: async () => {},
+                close: async () => {},
+                requestRebuild: async () => {},
+            }) as ReturnType<MessageSearchIndexFactory>,
+    )
+
+    try {
+        await provider.connect()
+
+        const baseTimeSec = 1796000000
+        // 1) Milky time=0 存储，DB time 故意偏离 lookupTime 超过 ±5s，验证精确候选 O(1) 命中
+        const storedGroupMilkyId = encodeTestGroupId(20001, 10001, 801, 0, 0)
+        const lookupGroupWithFarTime = encodeTestGroupId(20001, 10001, 801, 0, baseTimeSec + 60)
+
+        // 2) Milky time=0 存储，查找 ID 缺 senderId=0 但携带真实时间，验证 ±5s 时间窗命中
+        const storedGroupZeroSenderTarget = encodeTestGroupId(20001, 10002, 802, 0, 0)
+        const lookupGroupZeroSenderWithTime = encodeTestGroupId(20001, 0, 802, 0, baseTimeSec)
+
+        // 3) oicq 存储 (random!=0, time!=0)，用 Milky 带时间戳 ID 查找，验证跨协议时间窗命中
+        const storedGroupOicqId = encodeTestGroupId(20001, 10003, 803, 123456, baseTimeSec)
+        const lookupGroupMilkyForOicq = encodeTestGroupId(20001, 10003, 803, 0, baseTimeSec + 1)
+
+        await provider.addMessages(-20001, [
+            {
+                _id: storedGroupMilkyId,
+                time: baseTimeSec * 1000,
+                senderId: 10001,
+                content: 'group-milky-exact-candidate',
+                username: 'u1',
+            },
+            {
+                _id: storedGroupZeroSenderTarget,
+                time: baseTimeSec * 1000,
+                senderId: 10002,
+                content: 'group-milky-time-window',
+                username: 'u2',
+            },
+            {
+                _id: storedGroupOicqId,
+                time: baseTimeSec * 1000,
+                senderId: 10003,
+                content: 'group-oicq-time-window',
+                username: 'u3',
+            },
+        ])
+
+        assert.equal((await provider.getMessage(-20001, lookupGroupWithFarTime))?._id, storedGroupMilkyId)
+        assert.equal(
+            (await provider.getMessage(-20001, lookupGroupZeroSenderWithTime))?._id,
+            storedGroupZeroSenderTarget,
+        )
+        assert.equal((await provider.getMessage(-20001, lookupGroupMilkyForOicq))?._id, storedGroupOicqId)
+
+        // 私聊场景：Milky time=0 存储，DB time 偏离 ±5s 且 self 标志不同；以及 oicq 存储被 Milky 带时间戳（self 不同）命中
+        const storedPrivateMilkyId = encodeTestC2CId(40001, 901, 0, 0, 1)
+        const lookupPrivateFarTimeFlipped = encodeTestC2CId(40001, 901, 0, baseTimeSec + 60, 0)
+        const storedPrivateOicqId = encodeTestC2CId(40001, 902, 654321, baseTimeSec, 1)
+        const lookupPrivateMilkyForOicq = encodeTestC2CId(40001, 902, 0, baseTimeSec + 1, 0)
+
+        await provider.addMessages(40001, [
+            {
+                _id: storedPrivateMilkyId,
+                time: baseTimeSec * 1000,
+                senderId: 99999,
+                content: 'private-milky-exact-candidate',
+                username: 'You',
+            },
+            {
+                _id: storedPrivateOicqId,
+                time: baseTimeSec * 1000,
+                senderId: 99999,
+                content: 'private-oicq-time-window',
+                username: 'You',
+            },
+        ])
+
+        assert.equal((await provider.getMessage(40001, lookupPrivateFarTimeFlipped))?._id, storedPrivateMilkyId)
+        assert.equal((await provider.getMessage(40001, lookupPrivateMilkyForOicq))?._id, storedPrivateOicqId)
+
+        // 4) 缺失的 time=0 Milky ID：监听所有 SQL，断言零 offset 查询且带 senderId 过滤
+        const executedQueries: Array<{ sql: string; bindings: unknown[] }> = []
+        const onQuery = (query: { sql?: string; bindings?: unknown[] }) => {
+            executedQueries.push({ sql: String(query.sql || ''), bindings: query.bindings || [] })
+        }
+        provider.db.on('query', onQuery)
+        try {
+            const missingGroupWithSender = encodeTestGroupId(20001, 10099, 9999, 0, 0)
+            assert.equal(await provider.getMessage(-20001, missingGroupWithSender), null)
+
+            const fallbackQueries = executedQueries.filter((q) => /limit\s+\?/i.test(q.sql) && /order by/i.test(q.sql))
+            assert.equal(fallbackQueries.length, 1)
+            assert.equal(
+                executedQueries.some((q) => /\boffset\b/i.test(q.sql)),
+                false,
+            )
+            assert.ok(/senderId/i.test(fallbackQueries[0].sql))
+            assert.ok(fallbackQueries[0].bindings.includes('10099'))
+
+            executedQueries.length = 0
+            const missingPrivateNoTime = encodeTestC2CId(40001, 9999, 0, 0, 0)
+            assert.equal(await provider.getMessage(40001, missingPrivateNoTime), null)
+            assert.equal(
+                executedQueries.some((q) => /\boffset\b/i.test(q.sql)),
+                false,
+            )
+            const privateFallbackQueries = executedQueries.filter(
+                (q) => /limit\s+\?/i.test(q.sql) && /order by/i.test(q.sql),
+            )
+            assert.equal(privateFallbackQueries.length, 1)
+        } finally {
+            provider.db.off('query', onQuery)
+        }
+    } finally {
+        await provider.close()
+        fs.rmSync(directory, { recursive: true, force: true })
+    }
+})

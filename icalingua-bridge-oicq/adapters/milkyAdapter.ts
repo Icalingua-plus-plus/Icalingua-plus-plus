@@ -363,12 +363,15 @@ const normalizeMilkyOicqSegments = (oicqMessage: MessageElem[], roomId: number, 
         const seg = oicqMessage[i]
         if (seg.type === 'reply') {
             const replySeq = Number(seg.data.id)
-            const replySenderId = Number((seg.data as any)._milkyReply?.senderId) || 0
+            const replyMeta = (seg.data as any)._milkyReply
+            const replySenderId = Number(replyMeta?.senderId) || 0
+            // 保留被回复消息的秒级时间戳以便存储层走时间窗索引，避免触发无时间提示的全表回退扫描
+            const replyTime = Number(replyMeta?.time) > 0 ? Math.trunc(Number(replyMeta.time)) : 0
             if (isGroup) {
-                seg.data.id = encodeGroupMessageId(peerId, replySenderId, replySeq, 0)
+                seg.data.id = encodeGroupMessageId(peerId, replySenderId, replySeq, replyTime)
             } else {
                 const isReplySelf = replySenderId > 0 && replySenderId === uin
-                seg.data.id = encodePrivateMessageId(peerId, replySeq, 0, isReplySelf)
+                seg.data.id = encodePrivateMessageId(peerId, replySeq, replyTime, isReplySelf)
             }
         } else if (seg.type === 'file' && !isGroup && seg.data.fid && !seg.data.fid.startsWith(`${peerId}|`)) {
             // 私聊文件：在 fid 前面加上 user_id，格式变为 user_id|file_id(|file_hash)
@@ -1540,28 +1543,29 @@ const adapter: typeof oicqAdapter = {
                     }
                 }
                 // 检查第一条消息是否已存在（在存储之前检查）
-                // 同时用 time=0 和 time=实际时间 两种格式查，兼容新旧消息
+                // 优先传入带真实时间戳的 ID，由存储层一次完成精确变体（含 time=0）与时间窗查询
                 const firstMsg = batchMessages[0]
                 const firstRawMsg = history.messages[0]
                 let firstMsgExists = false
                 if (firstMsg && firstRawMsg) {
-                    const msgIdWithTime = isGroup
-                        ? encodeGroupMessageId(
-                              peerId,
-                              Number(firstRawMsg.sender_id),
-                              Number(firstRawMsg.message_seq),
-                              firstRawMsg.time,
-                          )
-                        : encodePrivateMessageId(
-                              peerId,
-                              Number(firstRawMsg.message_seq),
-                              firstRawMsg.time,
-                              Number(firstRawMsg.sender_id) === uin,
-                          )
-                    firstMsgExists = !!(
-                        (await storage.getMessage(roomId, firstMsg._id as string)) ||
-                        (await storage.getMessage(roomId, msgIdWithTime))
-                    )
+                    const msgTime = Number(firstRawMsg.time) > 0 ? Math.trunc(Number(firstRawMsg.time)) : 0
+                    const lookupId =
+                        msgTime > 0
+                            ? isGroup
+                                ? encodeGroupMessageId(
+                                      peerId,
+                                      Number(firstRawMsg.sender_id),
+                                      Number(firstRawMsg.message_seq),
+                                      msgTime,
+                                  )
+                                : encodePrivateMessageId(
+                                      peerId,
+                                      Number(firstRawMsg.message_seq),
+                                      msgTime,
+                                      Number(firstRawMsg.sender_id) === uin,
+                                  )
+                            : (firstMsg._id as string)
+                    firstMsgExists = !!(await storage.getMessage(roomId, lookupId))
                 }
                 // 边拉边存：每批消息立即存入数据库
                 if (batchMessages.length > 0) {
