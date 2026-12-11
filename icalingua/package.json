@@ -207,7 +207,7 @@
         "katex": "^0.18.4",
         "knex": "^2.5.1",
         "mediabunny": "^1.50.8",
-        "mongodb": "^4.17.2",
+        "mongodb": "^7.9.0",
         "mysql": "^2.18.1",
         "node-fetch": "2.7.0",
         "oicq-icalingua-plus-plus": "^1.26.33",
