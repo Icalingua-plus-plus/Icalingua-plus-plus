@@ -152,7 +152,7 @@ style.css 配置（壁纸 background-image 自定）
 
 ### 统计
 
-[![Stargazers over time](https://starchart.cc/Icalingua-plus-plus/Icalingua-plus-plus.svg)](https://github.com/Icalingua-plus-plus/Icalingua-plus-plus/stargazers)
+[![Star History Chart](https://api.star-history.com/chart?repos=icalingua-plus-plus/icalingua-plus-plus&type=date&legend=bottom-right)](https://www.star-history.com/?repos=icalingua-plus-plus%2Ficalingua-plus-plus&type=date&legend=bottom-right)
 
 ### License
 
