@@ -39,24 +39,28 @@ process.once('message', async (pathConfig) => {
         return
     }
     const pcmPath = `${inputPath}.pcm`
+    // pcm 模式：父进程已校验并解出单声道 16 位 24 kHz PCM，跳过 FFmpeg 直接喂 SILK 编码器。
+    const directPcm = pathConfig?.pcm === true
     try {
-        await runFfmpeg([
-            '-y',
-            '-hide_banner',
-            '-i',
-            inputPath,
-            '-f',
-            's16le',
-            '-ar',
-            '24000',
-            '-ac',
-            '1',
-            '-fs',
-            '52428800',
-            pcmPath,
-        ])
-        if (!fs.existsSync(pcmPath)) throw new Error('ffmpeg 未生成 PCM 文件')
-        const pcmBuf = fs.readFileSync(pcmPath)
+        if (!directPcm) {
+            await runFfmpeg([
+                '-y',
+                '-hide_banner',
+                '-i',
+                inputPath,
+                '-f',
+                's16le',
+                '-ar',
+                '24000',
+                '-ac',
+                '1',
+                '-fs',
+                '52428800',
+                pcmPath,
+            ])
+            if (!fs.existsSync(pcmPath)) throw new Error('ffmpeg 未生成 PCM 文件')
+        }
+        const pcmBuf = fs.readFileSync(directPcm ? inputPath : pcmPath)
         if (!pcmBuf.length) throw new Error('PCM 音频数据为空')
         const result = await silk.encode(pcmBuf, 24000)
         fs.writeFileSync(outputPath, Buffer.from(result.data))
