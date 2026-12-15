@@ -31,17 +31,30 @@ const finish = (type, message) => {
     }
 }
 
-process.once('message', async (path) => {
+process.once('message', async (pathConfig) => {
+    const path = typeof pathConfig === 'string' ? pathConfig : pathConfig?.path
+    if (!path) {
+        finish('error', '缺少输入音频路径')
+        return
+    }
+    const pcmPath = path + '.pcm'
+    // pcm 模式：父进程已校验并解出单声道 16 位 24 kHz PCM 并写入 pcmPath，跳过 FFmpeg。
+    const directPcm = typeof pathConfig === 'object' && pathConfig?.pcm === true
     try {
-        await convertToPcm(path)
-        if (!fs.existsSync(path + '.pcm')) throw new Error('ffmpeg 未生成 PCM 文件')
-        const result = await silk.encode(fs.readFileSync(path + '.pcm'), 24000)
+        if (!directPcm) {
+            await convertToPcm(path)
+            if (!fs.existsSync(pcmPath)) throw new Error('ffmpeg 未生成 PCM 文件')
+        }
+        const pcmBuf = fs.readFileSync(pcmPath)
+        if (!pcmBuf.length) throw new Error('PCM 音频数据为空')
+        const result = await silk.encode(pcmBuf, 24000)
         fs.writeFileSync(path + '.slk', Buffer.from(result.data))
-        fs.unlinkSync(path + '.pcm')
         finish('success', 'silk convert success!')
     } catch (error) {
         console.error(error)
         finish('error', getErrorMessage(error))
+    } finally {
+        if (fs.existsSync(pcmPath)) fs.rmSync(pcmPath, { force: true })
     }
 })
 
