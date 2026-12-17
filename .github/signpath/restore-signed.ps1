@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
+Write-Host "Locating executables: $env:UNSIGNED_PATH"
 $files = @(Get-ChildItem -Path $env:UNSIGNED_PATH -File -ErrorAction Stop)
 if ($files.Count -ne 3) { throw "Expected three executables, found $($files.Count)" }
 $baseDirectory = (Resolve-Path -LiteralPath $env:BASE_DIRECTORY).Path
@@ -19,15 +20,19 @@ try {
             throw 'Expected a public, self-signed SignPath test certificate'
         }
         $expectedHash = $testCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
-        $trustStore = New-Object -TypeName System.Security.Cryptography.X509Certificates.X509Store -ArgumentList 'Root', 'CurrentUser'
+        # CurrentUser\Root can display a native confirmation dialog and block unattended runners.
+        # GitHub-hosted Windows runners run as administrators; LocalMachine\Root avoids that dialog.
+        Write-Host 'Opening temporary test certificate trust store: LocalMachine\Root'
+        $trustStore = New-Object -TypeName System.Security.Cryptography.X509Certificates.X509Store -ArgumentList 'Root', 'LocalMachine'
         $trustStore.Open([Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
         $existing = @($trustStore.Certificates | Where-Object {
             $_.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -eq $expectedHash
         })
         if ($existing.Count -eq 0) {
+            Write-Host "Temporarily trusting SignPath test certificate (SHA-256: $expectedHash)"
             $trustStore.Add($testCertificate)
             $addedTestCertificate = $true
-            Write-Host "Temporarily trusting SignPath test certificate (SHA-256: $expectedHash)"
+            Write-Host 'Test certificate trusted'
         }
     }
 
@@ -41,6 +46,7 @@ try {
         if (-not (Test-Path -LiteralPath $signedPath -PathType Leaf)) {
             throw "SignPath did not return $relativePath"
         }
+        Write-Host "Verifying signature: $relativePath"
         $signature = Get-AuthenticodeSignature -LiteralPath $signedPath
         if ($isTestSigning) {
             if ($null -eq $signature.SignerCertificate -or
@@ -54,12 +60,14 @@ try {
         $replacements += @{ Source = $signedPath; Destination = $file.FullName }
     }
     foreach ($replacement in $replacements) {
+        Write-Host "Restoring signed executable: $($replacement.Destination)"
         Copy-Item -LiteralPath $replacement.Source -Destination $replacement.Destination -Force -ErrorAction Stop
     }
 } finally {
     if ($null -ne $trustStore) {
         try {
             if ($addedTestCertificate) {
+                Write-Host 'Removing temporary test certificate trust'
                 $trustStore.Remove($testCertificate)
             }
         } finally {
