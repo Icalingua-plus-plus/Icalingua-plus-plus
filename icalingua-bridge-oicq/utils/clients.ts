@@ -103,6 +103,9 @@ const clients = {
     messageError(msg: string) {
         broadcast('messageError', msg)
     },
+    sendMessageFailed(data: { roomId: number; fileHash?: string; error: string }) {
+        broadcast('sendMessageFailed', data)
+    },
     messageSuccess(msg: string) {
         broadcast('messageSuccess', msg)
     },
