@@ -95,29 +95,9 @@ runs:
       shell: pwsh
       working-directory: ${{ github.workspace }}
       env:
+        SIGNPATH_SIGNING_POLICY_SLUG: ${{ inputs.signing-policy-slug }}
+        SIGNPATH_ACTION_PATH: ${{ github.action_path }}
         UNSIGNED_PATH: ${{ inputs.path }}
         BASE_DIRECTORY: ${{ inputs.base-directory }}
         SIGNED_DIRECTORY: ${{ runner.temp }}/signpath-${{ inputs.artifact-name }}
-      run: |
-        $files = @(Get-ChildItem -Path $env:UNSIGNED_PATH -File -ErrorAction Stop)
-        if ($files.Count -ne 3) { throw "Expected three executables, found $($files.Count)" }
-        $baseDirectory = (Resolve-Path -LiteralPath $env:BASE_DIRECTORY).Path
-        $replacements = @()
-        foreach ($file in $files) {
-          $relativePath = [IO.Path]::GetRelativePath($baseDirectory, $file.FullName)
-          if ([IO.Path]::IsPathRooted($relativePath) -or $relativePath -match '^\.\.([\\/]|$)') {
-            throw "Executable is outside the artifact root: $($file.FullName)"
-          }
-          $signedPath = Join-Path $env:SIGNED_DIRECTORY $relativePath
-          if (-not (Test-Path -LiteralPath $signedPath -PathType Leaf)) {
-            throw "SignPath did not return $relativePath"
-          }
-          $signature = Get-AuthenticodeSignature -LiteralPath $signedPath
-          if ($signature.Status -ne 'Valid') {
-            throw "Invalid signature for ${relativePath}: $($signature.Status) - $($signature.StatusMessage)"
-          }
-          $replacements += @{ Source = $signedPath; Destination = $file.FullName }
-        }
-        foreach ($replacement in $replacements) {
-          Copy-Item -LiteralPath $replacement.Source -Destination $replacement.Destination -Force -ErrorAction Stop
-        }
+      run: '& (Join-Path $env:SIGNPATH_ACTION_PATH "restore-signed.ps1")'
