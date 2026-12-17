@@ -1,0 +1,113 @@
+name: Sign Windows executables
+description: Sign a batch of Windows executables, verify every result, and preserve relative paths
+
+inputs:
+  api-token:
+    description: SignPath API token with submitter permissions
+    required: true
+  path:
+    description: Glob for the three executables to sign
+    required: true
+  base-directory:
+    description: Artifact root, matching the upload glob prefix before its first wildcard
+    required: true
+  version:
+    description: Expected FileVersion from electron-builder
+    required: true
+  product-version:
+    description: Expected ProductVersion from electron-builder for this signing stage
+    required: true
+  artifact-name:
+    description: Unique name for the intermediate unsigned artifact
+    required: true
+  artifact-configuration-slug:
+    description: SignPath artifact configuration slug
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check SignPath configuration
+      shell: pwsh
+      working-directory: ${{ github.workspace }}
+      env:
+        SIGNPATH_API_TOKEN: ${{ inputs.api-token }}
+        SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+        UNSIGNED_PATH: ${{ inputs.path }}
+        EXPECTED_VERSION: ${{ inputs.version }}
+        EXPECTED_PRODUCT_VERSION: ${{ inputs.product-version }}
+      run: |
+        foreach ($name in @('SIGNPATH_API_TOKEN', 'SIGNPATH_ORGANIZATION_ID', 'SIGNPATH_PROJECT_SLUG', 'EXPECTED_VERSION', 'EXPECTED_PRODUCT_VERSION')) {
+          if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+            throw "Missing required SignPath configuration: $name"
+          }
+        }
+        $files = @(Get-ChildItem -Path $env:UNSIGNED_PATH -File -ErrorAction Stop)
+        if ($files.Count -ne 3) { throw "Expected three executables, found $($files.Count)" }
+        foreach ($file in $files) {
+          $info = $file.VersionInfo
+          if ($info.ProductName -ne 'Icalingua++' -or $info.CompanyName -ne 'The Icalingua++ Authors' -or
+              $info.FileVersion -ne $env:EXPECTED_VERSION -or $info.ProductVersion -ne $env:EXPECTED_PRODUCT_VERSION) {
+            throw "Unexpected version metadata for $($file.FullName)"
+          }
+        }
+
+    # SignPath consumes the ZIP artifact. Keep v4 here rather than the direct-file uploads used for releases.
+    - name: Upload unsigned executables
+      id: unsigned
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+        overwrite: true
+
+    - name: Submit SignPath signing request
+      uses: signpath/github-action-submit-signing-request@v3
+      with:
+        api-token: ${{ inputs.api-token }}
+        organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+        signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || (startsWith(github.ref, 'refs/tags/v') && 'release-signing' || 'test-signing') }}
+        artifact-configuration-slug: ${{ inputs.artifact-configuration-slug }}
+        github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+        wait-for-completion: true
+        wait-for-completion-timeout-in-seconds: 1800
+        output-artifact-directory: ${{ runner.temp }}/signpath-${{ inputs.artifact-name }}
+        parameters: |
+          version: ${{ toJSON(inputs.version) }}
+          productVersion: ${{ toJSON(inputs.product-version) }}
+
+    - name: Verify and restore signed executables
+      shell: pwsh
+      working-directory: ${{ github.workspace }}
+      env:
+        UNSIGNED_PATH: ${{ inputs.path }}
+        BASE_DIRECTORY: ${{ inputs.base-directory }}
+        SIGNED_DIRECTORY: ${{ runner.temp }}/signpath-${{ inputs.artifact-name }}
+      run: |
+        $files = @(Get-ChildItem -Path $env:UNSIGNED_PATH -File -ErrorAction Stop)
+        if ($files.Count -ne 3) { throw "Expected three executables, found $($files.Count)" }
+        $baseDirectory = (Resolve-Path -LiteralPath $env:BASE_DIRECTORY).Path
+        $replacements = @()
+        foreach ($file in $files) {
+          $relativePath = [IO.Path]::GetRelativePath($baseDirectory, $file.FullName)
+          if ([IO.Path]::IsPathRooted($relativePath) -or $relativePath -match '^\.\.([\\/]|$)') {
+            throw "Executable is outside the artifact root: $($file.FullName)"
+          }
+          $signedPath = Join-Path $env:SIGNED_DIRECTORY $relativePath
+          if (-not (Test-Path -LiteralPath $signedPath -PathType Leaf)) {
+            throw "SignPath did not return $relativePath"
+          }
+          $signature = Get-AuthenticodeSignature -LiteralPath $signedPath
+          if ($signature.Status -ne 'Valid') {
+            throw "Invalid signature for ${relativePath}: $($signature.Status) - $($signature.StatusMessage)"
+          }
+          $replacements += @{ Source = $signedPath; Destination = $file.FullName }
+        }
+        foreach ($replacement in $replacements) {
+          Copy-Item -LiteralPath $replacement.Source -Destination $replacement.Destination -Force -ErrorAction Stop
+        }

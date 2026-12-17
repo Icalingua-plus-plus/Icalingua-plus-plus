@@ -4,6 +4,9 @@ on:
   - push
   - workflow_dispatch
 
+env:
+  SIGNPATH_ENABLED: ${{ github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/v') }}
+
 jobs:
   install:
     runs-on: ubuntu-24.04
@@ -787,60 +790,22 @@ jobs:
           path: icalingua-bridge-oicq/build/
           if-no-files-found: error
 
-  build-windows64:
+  build-windows:
+    name: Build Windows (${{ matrix.arch }})
     runs-on: windows-2025
-    outputs:
-      version: ${{ steps.git-ver.outputs.version }}
-      arch-version: ${{ steps.version.outputs.arch-version }}
-      pkg-name: ${{ steps.version.outputs.pkg-name }}
-    steps:
-      - uses: actions/checkout@v3
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node.js environment
-        uses: actions/setup-node@v3
-        with:
-          node-version: "22"
-
-      - name: Install pnpm
-        run: corepack enable
-
-      - name: pnpm install
-        run: pnpm install --frozen-lockfile
-
-      - id: git-ver
-        run: echo "version=$(git describe --tags | sed 's/v//')" >> $env:GITHUB_OUTPUT
-
-      - name: check version and write version info
-        run: node .github/check-version.js
-        id: version
-        env:
-          SHA: ${{ github.sha }}
-          REF: ${{ github.REF }}
-          GIT_VER: ${{ steps.git-ver.outputs.version }}
-
-      - name: build
-        run: pnpm build
-        working-directory: icalingua
-
-      - name: rename
-        run: ../../.github/winrename.bat x64
-        working-directory: icalingua/build
-
-      - uses: actions/upload-artifact@v7
-        name: Upload Icalingua_Windows64.exe
-        with:
-          path: icalingua/build/Icalingua++*.exe
-          archive: false
-          if-no-files-found: error
-
-  build-windows32:
-    runs-on: windows-2025
-    outputs:
-      version: ${{ steps.git-ver.outputs.version }}
-      arch-version: ${{ steps.version.outputs.arch-version }}
-      pkg-name: ${{ steps.version.outputs.pkg-name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            directory: win-unpacked
+            command: pnpm build:electron --win --x64 --dir --publish never
+          - arch: ia32
+            directory: win-ia32-unpacked
+            command: pnpm build:win32 --dir --publish never
+          - arch: arm64
+            directory: win-arm64-unpacked
+            command: pnpm build:woa --dir --publish never
     steps:
       - uses: actions/checkout@v3
         with:
@@ -858,6 +823,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Cache ia32 native module
+        if: matrix.arch == 'ia32'
         id: cache-ia32-native
         uses: actions/cache@v4
         with:
@@ -865,7 +831,7 @@ jobs:
           key: ${{ runner.os }}-ia32-native-better-sqlite3-13.0.3
 
       - name: Build ia32 native module
-        if: steps.cache-ia32-native.outputs.cache-hit != 'true'
+        if: matrix.arch == 'ia32' && steps.cache-ia32-native.outputs.cache-hit != 'true'
         run: pnpm deps:win32
         working-directory: icalingua
 
@@ -874,35 +840,37 @@ jobs:
 
       - name: check version and write version info
         run: node .github/check-version.js
-        id: version
         env:
           SHA: ${{ github.sha }}
-          REF: ${{ github.REF }}
+          REF: ${{ github.ref }}
           GIT_VER: ${{ steps.git-ver.outputs.version }}
 
-      - name: build
+      - name: Build unpacked application
         run: |
           pnpm build:ci
-          pnpm build:win32
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ${{ matrix.command }}
         working-directory: icalingua
 
-      - name: rename
-        run: ../../.github/winrename.bat x86
-        working-directory: icalingua/build
+      - name: Check SQLite native architecture
+        run: node .github/check-windows-sqlite.cjs ${{ matrix.arch }} icalingua/build/${{ matrix.directory }}
 
-      - uses: actions/upload-artifact@v7
-        name: Upload Icalingua_Windows32.exe
+      - name: Upload unpacked application
+        uses: actions/upload-artifact@v7
         with:
-          path: icalingua/build/Icalingua++*.exe
-          archive: false
+          name: windows-unpacked-${{ matrix.arch }}
+          path: icalingua/build/${{ matrix.directory }}/
           if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+          compression-level: 0
 
-  build-windows-arm64:
+  sign-and-pack-windows:
     runs-on: windows-2025
-    outputs:
-      version: ${{ steps.git-ver.outputs.version }}
-      arch-version: ${{ steps.version.outputs.arch-version }}
-      pkg-name: ${{ steps.version.outputs.pkg-name }}
+    needs: build-windows
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@v3
         with:
@@ -924,26 +892,95 @@ jobs:
 
       - name: check version and write version info
         run: node .github/check-version.js
-        id: version
         env:
           SHA: ${{ github.sha }}
-          REF: ${{ github.REF }}
+          REF: ${{ github.ref }}
           GIT_VER: ${{ steps.git-ver.outputs.version }}
 
-      - name: build
+      - name: Compute expected Windows version metadata
+        id: signing-version
+        shell: pwsh
         run: |
-          pnpm build:ci
-          pnpm build:woa
-        working-directory: icalingua
+          @'
+          const fs = require('node:fs')
+          const { AppInfo } = require('app-builder-lib/out/appInfo')
+          const pkg = require('./icalingua/package.json')
+          const info = new AppInfo({ metadata: pkg, config: pkg.build })
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+            `file-version=${info.buildVersion}`,
+            `app-product-version=${info.getVersionInWeirdWindowsForm()}`,
+            `installer-product-version=${info.version}`,
+            '',
+          ].join('\n'))
+          '@ | node
 
-      - name: rename
-        run: ../../.github/winrename.bat arm64
-        working-directory: icalingua/build
-
-      - uses: actions/upload-artifact@v7
-        name: Upload Icalingua_Windows_arm64.exe
+      - name: Download all unpacked applications
+        uses: actions/download-artifact@v8
         with:
+          pattern: windows-unpacked-*
+          path: icalingua/build
+          merge-multiple: false
+
+      - name: Check downloaded SQLite native architectures
+        run: |
+          foreach ($arch in @('x64', 'ia32', 'arm64')) {
+            node .github/check-windows-sqlite.cjs $arch "icalingua/build/windows-unpacked-$arch"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Sign all three applications
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: ./.github/signpath
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          path: icalingua/build/windows-unpacked-*/Icalingua++.exe
+          base-directory: icalingua/build
+          artifact-name: unsigned-windows-apps
+          artifact-configuration-slug: windows-app
+          version: ${{ steps.signing-version.outputs.file-version }}
+          product-version: ${{ steps.signing-version.outputs.app-product-version }}
+
+      - name: Build all three NSIS installers
+        working-directory: icalingua
+        run: |
+          pnpm build:electron --win nsis --x64 --prepackaged build/windows-unpacked-x64 --publish never '-c.artifactName=Icalingua++-${version}_x64.${ext}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm build:win32 --prepackaged build/windows-unpacked-ia32 --publish never '-c.artifactName=Icalingua++-${version}_x86.${ext}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm build:woa --prepackaged build/windows-unpacked-arm64 --publish never '-c.artifactName=Icalingua++-${version}_arm64.${ext}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Sign all three installers
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: ./.github/signpath
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           path: icalingua/build/Icalingua++*.exe
+          base-directory: icalingua/build
+          artifact-name: unsigned-windows-installers
+          artifact-configuration-slug: windows-installer
+          version: ${{ steps.signing-version.outputs.file-version }}
+          product-version: ${{ steps.signing-version.outputs.installer-product-version }}
+
+      # archive:false accepts only one file per call; keep the existing release artifact names.
+      - name: Upload Icalingua_Windows64.exe
+        uses: actions/upload-artifact@v7
+        with:
+          path: icalingua/build/Icalingua++*_x64.exe
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload Icalingua_Windows32.exe
+        uses: actions/upload-artifact@v7
+        with:
+          path: icalingua/build/Icalingua++*_x86.exe
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload Icalingua_Windows_arm64.exe
+        uses: actions/upload-artifact@v7
+        with:
+          path: icalingua/build/Icalingua++*_arm64.exe
           archive: false
           if-no-files-found: error
 
@@ -1017,10 +1054,8 @@ jobs:
       - pack-otherpkg-arm64
       - pack-otherpkg-armv7l
       - build-dist-bundle
-      - build-windows64
-      - build-windows32
+      - sign-and-pack-windows
       - build-macos
-      - build-windows-arm64
     steps:
       - name: Make dir
         run: mkdir release

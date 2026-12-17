@@ -1,0 +1,16 @@
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+    <parameters>
+        <parameter name="version" required="true" />
+        <parameter name="productVersion" required="true" />
+    </parameters>
+    <zip-file>
+        <pe-file-set product-name="Icalingua++" product-version="${productVersion}" file-version="${version}" company-name="The Icalingua++ Authors">
+            <include path="Icalingua++-*_x64.exe" />
+            <include path="Icalingua++-*_x86.exe" />
+            <include path="Icalingua++-*_arm64.exe" />
+            <for-each>
+                <authenticode-sign hash-algorithm="sha256" />
+            </for-each>
+        </pe-file-set>
+    </zip-file>
+</artifact-configuration>

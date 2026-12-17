@@ -25,9 +25,9 @@ Icalingua 这个名字是日语中「光」和拉丁语中「语言」的组合�
 [![GitHub package.json dependency version (prod)](https://img.shields.io/github/package-json/dependency-version/Icalingua-plus-plus/Icalingua-plus-plus/oicq-icalingua-plus-plus/develop?filename=icalingua%2Fpackage.json)](https://github.com/takayama-lily/oicq)
 [![GitHub package.json dependency version (dev dep on branch)](https://img.shields.io/github/package-json/dependency-version/Icalingua-plus-plus/Icalingua-plus-plus/dev/electron/develop?logo=electron&filename=icalingua%2Fpackage.json)](https://electronjs.org)
 
-### 头部签名 API
+### 签名 API
 
-可用于解决无法登录/无法发送消息的问题
+可用于解决无法登录/无法发送消息的问题，官方讨论群组有公共 API 可用，该 API 不会收集任何消息内容，**请勿滥用**。
 
 **不要随意使用无法信任的 API**，因为这可能导致**消息内容的泄露**
 
@@ -157,6 +157,23 @@ style.css 配置（壁纸 background-image 自定）
 ### License
 
 [![](https://www.gnu.org/graphics/agplv3-with-text-162x68.png)](https://www.gnu.org/licenses/agpl-3.0.txt)
+
+### Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Windows 主程序 `Icalingua++.exe` 和安装包通过 SignPath 进行代码签名。签名产物由本仓库的 GitHub Actions 从源码构建，签名请求经负责人确认并人工批准后执行。
+
+- Authors and reviewers（代码提交与审查）：[Icalingua++ 项目维护者](https://github.com/orgs/Icalingua-plus-plus/people)
+- Approver（签名批准者）：[Dimole](https://github.com/dmlgzs)。
+
+#### Privacy policy（隐私说明）
+
+客户端根据用户选择的适配器和功能，与 QQ 服务器、用户配置的 Bridge 服务器和签名 API 通信。登录、收发消息及加载头像、图片和文件等功能会向相关服务传输必要的数据；聊天记录和文件保存在本机或用户配置的服务端。签名 API 的运营方可能接触协议数据，请仅使用可信服务。
+
+检查更新会向 GitHub 请求版本信息；加载远程媒体、打开链接使用网页功能时，也可能访问相应的第三方服务。网络请求会向接收方暴露 IP 地址等连接信息，以及相应功能必要的请求内容。
+
+Icalingua++ 不会收集用户的聊天记录、文件或其他隐私数据，也不会将这些数据发送给任何第三方服务。若使用 QQ 服务，则会向 QQ 服务器传输必要的数据（例如发往 QQ 的聊天消息、登录信息等），除非用户明确连接 QQ 服务，否则本程序不会将任何信息传输到 QQ 服务器。
 
 ### 免责声明
 
