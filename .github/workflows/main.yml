@@ -946,11 +946,13 @@ jobs:
       - name: Build all three NSIS installers
         working-directory: icalingua
         run: |
-          pnpm build:electron --win nsis --x64 --prepackaged build/windows-unpacked-x64 --publish never '-c.artifactName=Icalingua++-${version}_x64.${ext}'
+          # Resolve the name here: cross-env on Windows expands electron-builder macros as environment variables.
+          $installerVersion = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
+          pnpm build:electron --win nsis --x64 --prepackaged build/windows-unpacked-x64 --publish never "-c.artifactName=Icalingua++-${installerVersion}_x64.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          pnpm build:win32 --prepackaged build/windows-unpacked-ia32 --publish never '-c.artifactName=Icalingua++-${version}_x86.${ext}'
+          pnpm build:win32 --prepackaged build/windows-unpacked-ia32 --publish never "-c.artifactName=Icalingua++-${installerVersion}_x86.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          pnpm build:woa --prepackaged build/windows-unpacked-arm64 --publish never '-c.artifactName=Icalingua++-${version}_arm64.${ext}'
+          pnpm build:woa --prepackaged build/windows-unpacked-arm64 --publish never "-c.artifactName=Icalingua++-${installerVersion}_arm64.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Sign all three installers
