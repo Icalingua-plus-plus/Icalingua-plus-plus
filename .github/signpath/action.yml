@@ -5,6 +5,15 @@ inputs:
   api-token:
     description: SignPath API token with submitter permissions
     required: true
+  organization-id:
+    description: SignPath organization ID passed by the calling workflow
+    required: true
+  project-slug:
+    description: SignPath project slug passed by the calling workflow
+    required: true
+  signing-policy-slug:
+    description: Signing policy selected by the calling workflow
+    required: true
   path:
     description: Glob for the three executables to sign
     required: true
@@ -32,13 +41,14 @@ runs:
       working-directory: ${{ github.workspace }}
       env:
         SIGNPATH_API_TOKEN: ${{ inputs.api-token }}
-        SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-        SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+        SIGNPATH_ORGANIZATION_ID: ${{ inputs.organization-id }}
+        SIGNPATH_PROJECT_SLUG: ${{ inputs.project-slug }}
+        SIGNPATH_SIGNING_POLICY_SLUG: ${{ inputs.signing-policy-slug }}
         UNSIGNED_PATH: ${{ inputs.path }}
         EXPECTED_VERSION: ${{ inputs.version }}
         EXPECTED_PRODUCT_VERSION: ${{ inputs.product-version }}
       run: |
-        foreach ($name in @('SIGNPATH_API_TOKEN', 'SIGNPATH_ORGANIZATION_ID', 'SIGNPATH_PROJECT_SLUG', 'EXPECTED_VERSION', 'EXPECTED_PRODUCT_VERSION')) {
+        foreach ($name in @('SIGNPATH_API_TOKEN', 'SIGNPATH_ORGANIZATION_ID', 'SIGNPATH_PROJECT_SLUG', 'SIGNPATH_SIGNING_POLICY_SLUG', 'EXPECTED_VERSION', 'EXPECTED_PRODUCT_VERSION')) {
           if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
             throw "Missing required SignPath configuration: $name"
           }
@@ -69,9 +79,9 @@ runs:
       uses: signpath/github-action-submit-signing-request@v3
       with:
         api-token: ${{ inputs.api-token }}
-        organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-        project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
-        signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || (startsWith(github.ref, 'refs/tags/v') && 'release-signing' || 'test-signing') }}
+        organization-id: ${{ inputs.organization-id }}
+        project-slug: ${{ inputs.project-slug }}
+        signing-policy-slug: ${{ inputs.signing-policy-slug }}
         artifact-configuration-slug: ${{ inputs.artifact-configuration-slug }}
         github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
         wait-for-completion: true

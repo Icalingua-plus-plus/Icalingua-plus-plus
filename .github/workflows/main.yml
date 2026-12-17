@@ -933,6 +933,9 @@ jobs:
         uses: ./.github/signpath
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID || secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || secrets.SIGNPATH_SIGNING_POLICY_SLUG || (startsWith(github.ref, 'refs/tags/v') && 'release-signing' || 'test-signing') }}
           path: icalingua/build/windows-unpacked-*/Icalingua++.exe
           base-directory: icalingua/build
           artifact-name: unsigned-windows-apps
@@ -955,6 +958,9 @@ jobs:
         uses: ./.github/signpath
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID || secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || secrets.SIGNPATH_SIGNING_POLICY_SLUG || (startsWith(github.ref, 'refs/tags/v') && 'release-signing' || 'test-signing') }}
           path: icalingua/build/Icalingua++*.exe
           base-directory: icalingua/build
           artifact-name: unsigned-windows-installers
