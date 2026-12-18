@@ -100,29 +100,20 @@ const openImage = (url: string, external: boolean = false, urlList: Array<string
                 ensureWinSizeMinimum(getConfig().imageViewerSize, IMAGE_VIEWER_MIN_SIZE)
                 saveConfigFile()
             })
-            if (urlList.length > 1 && !getConfig().singleImageMode) {
-                viewerWindow.webContents.on('did-finish-load', () => {
-                    viewerWindow.webContents.executeJavaScript(`window.imgs = ${JSON.stringify(urlList)};`)
-                    viewerWindow.webContents.executeJavaScript(
-                        `window.disableTouchPad = ${getConfig().disableImgViewTouchPad};`,
-                    )
-                })
-            } else {
+            const enableGalleryNav = urlList.length > 1 && !getConfig().singleImageMode
+            const imgs = enableGalleryNav ? urlList : [url]
+            if (!enableGalleryNav) {
                 viewerWindow.on('closed', () => builtinViewers.delete(urlMd5))
                 builtinViewers.set(urlMd5, viewerWindow)
-                viewerWindow.webContents.on('did-finish-load', () => {
-                    viewerWindow.webContents.executeJavaScript(
-                        `window.imgs = ${JSON.stringify([url])};` +
-                            `document.getElementById('BAR').style['min-width'] = '380px';` +
-                            `document.getElementById('BAR_TABLE').style['min-width'] = '360px';` +
-                            `document.getElementById('prev').parentElement.style['display'] = 'none';` +
-                            `document.getElementById('next').parentElement.style['display'] = 'none';`,
-                    )
-                    viewerWindow.webContents.executeJavaScript(
-                        `window.disableTouchPad = ${getConfig().disableImgViewTouchPad};`,
-                    )
-                })
             }
+            viewerWindow.webContents.on('did-finish-load', () => {
+                viewerWindow.webContents.send('imageViewer:init', {
+                    url,
+                    imgs,
+                    disableTouchPad: getConfig().disableImgViewTouchPad,
+                    enableGalleryNav,
+                })
+            })
         }
     } else if (viewer) {
         execFile(viewer, [url])

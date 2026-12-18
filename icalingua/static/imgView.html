@@ -11,7 +11,7 @@
         }
 
         #DRAG {
-            touch-action:none;
+            touch-action: none;
         }
 
         .btn {
@@ -24,6 +24,7 @@
             outline: none;
             background-repeat: no-repeat;
             background-position: center center;
+            cursor: pointer;
         }
 
         .btn:hover {
@@ -106,7 +107,6 @@
             display: block;
             transform-origin: center center;
         }
-
     </style>
     <title>图片查看</title>
     <link rel="stylesheet" href="file-manager/assets/basicContext.min.css">
@@ -118,7 +118,7 @@
     <div id='DRAG' style="position: absolute; z-index: 2; width: 100%; height: 100%; left: 0px; top: 0px;"></div>
     <div id="RATIO">
         <div class='icon'
-        style='background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDQ4IDQ4IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCIgZmlsbD0id2hpdGUiIGZpbGwtb3BhY2l0eT0iMC4wMSIvPjxwYXRoIGQ9Ik0yMSAzOEMzMC4zODg4IDM4IDM4IDMwLjM4ODggMzggMjFDMzggMTEuNjExMiAzMC4zODg4IDQgMjEgNEMxMS42MTEyIDQgNCAxMS42MTEyIDQgMjFDNCAzMC4zODg4IDExLjYxMTIgMzggMjEgMzhaIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMSAxNUwyMSAyNyIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xNSAyMUwyNyAyMSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0zMy4yMjE4IDMzLjIyMThMNDEuNzA3MSA0MS43MDcxIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+);'>
+            style='background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDQ4IDQ4IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCIgZmlsbD0id2hpdGUiIGZpbGwtb3BhY2l0eT0iMC4wMSIvPjxwYXRoIGQ9Ik0yMSAzOEMzMC4zODg4IDM4IDM4IDMwLjM4ODggMzggMjFDMzggMTEuNjExMiAzMC4zODg4IDQgMjEgNEMxMS42MTEyIDQgNCAxMS42MTEyIDQgMjFDNCAzMC4zODg4IDExLjYxMTIgMzggMjEgMzhaIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMSAxNUwyMSAyNyIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xNSAyMUwyNyAyMSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0zMy4yMjE4IDMzLjIyMThMNDEuNzA3MSA0MS43MDcxIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+);'>
         </div>
         <b id='RATIO_TEXT' style="font-size: 20px; line-height: 50px; color: #000000; transform: translateX(-10%);">100%</b>
     </div>
@@ -130,20 +130,19 @@
     <div id='BAR'>
         <table id="BAR_TABLE" style="width: 48vh; min-width: 480px; height: 100%; margin: auto;">
             <tr>
-                <!-- Template <td><button class='btn' style='background-image: url(data:image/svg+xml;base64,"></button></td> -->
                 <!-- toggle -->
                 <td>
-                    <button class='btn'
+                    <button class='btn' id='btn-toggle'
                         style='background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDQ4IDQ4IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCIgZmlsbD0id2hpdGUiIGZpbGwtb3BhY2l0eT0iMC4wMSIvPjxwYXRoIGQ9Ik00MiA3SDZDNC44OTU0MyA3IDQgNy44OTU0MyA0IDlWMzlDNCA0MC4xMDQ2IDQuODk1NDMgNDEgNiA0MUg0MkM0My4xMDQ2IDQxIDQ0IDQwLjEwNDYgNDQgMzlWOUM0NCA3Ljg5NTQzIDQzLjEwNDYgNyA0MiA3WiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiLz48cGF0aCBkPSJNMTIgMjAuNTc5OUwxNiAxOFYzMCIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0zMSAyMC41Nzk5TDM1IDE4VjMwIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTI0IDIwVjIxIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTI0IDI3VjI4IiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+);'></button>
                 </td>
                 <!-- Rotate Left -->
                 <td>
-                    <button class='btn'
+                    <button class='btn' id='btn-rotate-left'
                         style='background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDQ4IDQ4IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCIgZmlsbD0id2hpdGUiIGZpbGwtb3BhY2l0eT0iMC4wMSIvPjxwYXRoIGQ9Ik0xMS4yNzIxIDM2LjcyNzlDMTQuNTI5NCAzOS45ODUzIDE5LjAyOTQgNDIgMjQgNDJDMzMuOTQxMSA0MiA0MiAzMy45NDExIDQyIDI0QzQyIDE0LjA1ODkgMzMuOTQxMSA2IDI0IDZDMTkuMDI5NCA2IDE0LjUyOTQgOC4wMTQ3MiAxMS4yNzIxIDExLjI3MjFDOS42MTQwNyAxMi45MzAxIDYgMTcgNiAxNyIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik02IDlWMTdIMTQiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4=);'></button>
                 </td>
                 <!-- Rotate Right -->
                 <td>
-                    <button class='btn'
+                    <button class='btn' id='btn-rotate-right'
                         style='background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDQ4IDQ4IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCIgZmlsbD0id2hpdGUiIGZpbGwtb3BhY2l0eT0iMC4wMSIvPjxwYXRoIGQ9Ik0zNi43Mjc5IDM2LjcyNzlDMzMuNDcwNiAzOS45ODUzIDI4Ljk3MDYgNDIgMjQgNDJDMTQuMDU4OSA0MiA2IDMzLjk0MTEgNiAyNEM2IDE0LjA1ODkgMTQuMDU4OSA2IDI0IDZDMjguOTcwNiA2IDMzLjQ3MDYgOC4wMTQ3MiAzNi43Mjc5IDExLjI3MjFDMzguMzg1OSAxMi45MzAxIDQyIDE3IDQyIDE3IiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTQyIDhWMTdIMzMiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4=);'></button>
                 </td>
                 <!-- Previous Image -->
@@ -158,48 +157,81 @@
                 </td>
                 <!-- Zoom In -->
                 <td>
-                    <button class='btn'
+                    <button class='btn' id='btn-zoom-in'
                         style='background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDQ4IDQ4IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCIgZmlsbD0id2hpdGUiIGZpbGwtb3BhY2l0eT0iMC4wMSIvPjxwYXRoIGQ9Ik0yMSAzOEMzMC4zODg4IDM4IDM4IDMwLjM4ODggMzggMjFDMzggMTEuNjExMiAzMC4zODg4IDQgMjEgNEMxMS42MTEyIDQgNCAxMS42MTEyIDQgMjFDNCAzMC4zODg4IDExLjYxMTIgMzggMjEgMzhaIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMSAxNUwyMSAyNyIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xNSAyMUwyNyAyMSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0zMy4yMjE4IDMzLjIyMThMNDEuNzA3MSA0MS43MDcxIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+);'></button>
                 </td>
                 <!-- Zoom Out -->
                 <td>
-                    <button class='btn'
+                    <button class='btn' id='btn-zoom-out'
                         style='background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDQ4IDQ4IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCIgZmlsbD0id2hpdGUiIGZpbGwtb3BhY2l0eT0iMC4wMSIvPjxwYXRoIGQ9Ik0yMSAzOEMzMC4zODg4IDM4IDM4IDMwLjM4ODggMzggMjFDMzggMTEuNjExMiAzMC4zODg4IDQgMjEgNEMxMS42MTEyIDQgNCAxMS42MTEyIDQgMjFDNCAzMC4zODg4IDExLjYxMTIgMzggMjEgMzhaIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xNSAyMUwyNyAyMSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0zMy4yMjE4IDMzLjIyMThMNDEuNzA3MSA0MS43MDcxIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+);'></button>
                 </td>
                 <!-- Download -->
                 <td>
-                    <button class='btn'
+                    <button class='btn' id='btn-download'
                         style='background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDQ4IDQ4IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCIgZmlsbD0id2hpdGUiIGZpbGwtb3BhY2l0eT0iMC4wMSIvPjxwYXRoIGQ9Ik02IDI0LjAwODNWNDJINDJWMjQiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0iYmV2ZWwiLz48cGF0aCBkPSJNMzMgMjNMMjQgMzJMMTUgMjMiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0iYmV2ZWwiLz48cGF0aCBkPSJNMjMuOTkxNyA2VjMyIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49ImJldmVsIi8+PC9zdmc+);'></button>
                 </td>
             </tr>
         </table>
     </div>
 </body>
+<script src="imgViewDragScroll.js"></script>
 <script>
     const body = document.body
     const IMG = document.getElementById('IMG')
     const DRAG = document.getElementById('DRAG')
     const BAR = document.getElementById('BAR')
+    const BAR_TABLE = document.getElementById('BAR_TABLE')
+    const PREV_BTN = document.getElementById('prev')
+    const NEXT_BTN = document.getElementById('next')
     const RATIO = document.getElementById('RATIO')
     const RATIO_TEXT = document.getElementById('RATIO_TEXT')
     const TIP = document.getElementById('TIP')
     const TIP_TEXT = document.getElementById('TIP_TEXT')
     let RATIO_TIMER = null
     let TIP_TIMER = null
+    let BAR_TIMER = null
     let _ratio = 1
-    let url = decodeURIComponent(new RegExp('\\?url=(.*)').exec(window.parent.location.href)[1]).trim()
-    IMG.src = url.split('&message_id=')[0]
 
-    var centerX = -1    // to center, with % instead
-    var centerY = -1
-    var rotate = 0    // degree
-    var zoom = 1
+    function parseInitialUrl() {
+        try {
+            const fromParams = new URLSearchParams(window.location.search).get('url')
+            if (fromParams) return fromParams.trim()
+        } catch {}
+        const match = new RegExp('\\?url=(.*)').exec(window.parent.location.href)
+        return match ? decodeURIComponent(match[1]).trim() : ''
+    }
+
+    function stripViewerMeta(rawUrl) {
+        return String(rawUrl || '').split('&message_id=')[0]
+    }
+
+    function replaceBaseViewerUrl(rawUrl, nextBaseUrl) {
+        const str = String(rawUrl || '')
+        const markerIndex = str.indexOf('&message_id=')
+        if (markerIndex < 0) return nextBaseUrl
+        return nextBaseUrl + str.slice(markerIndex)
+    }
+
+    let url = parseInitialUrl()
+    window.imgs = url ? [url] : []
+    window.disableTouchPad = Boolean(window.disableTouchPad)
+    let currentIndex = 0
+    let retriedNtCurrentImage = false
+    const preloadedUrls = new Set()
+
+    let centerPxX = null
+    let centerPxY = null
+    let rotate = 0
+    let zoom = 1
+    let toggle = false
+
     const MIN_IMAGE_RATIO = 0.2
     const MAX_IMAGE_RATIO = 20
     const ZOOM_STEP = 1.2
     const WHEEL_PAN_MULTIPLIER = 2
-
-    var toggle = false
+    const KEY_PAN_STEP = 40
+    const BAR_WAKE_ZONE_HEIGHT = 120
+    const MAX_PRELOAD_CACHE = 40
 
     function viewportSize() {
         return {
@@ -207,6 +239,8 @@
             height: Math.max(1, body.clientHeight),
         }
     }
+
+    let lastViewportSize = viewportSize()
 
     function screenPixelRatio() {
         return Math.max(1, window.devicePixelRatio || 1)
@@ -218,14 +252,90 @@
     }
 
     function imageSize() {
-        // _ratio * zoom is the physical image-pixel ratio. CSS pixels are
-        // device-independent on Windows, so divide by DPR before laying out
-        // the image to keep 100% at one source pixel per screen pixel.
-        const ratio = _ratio * zoom / screenPixelRatio()
+        if (!IMG.naturalWidth || !IMG.naturalHeight) {
+            return { width: 0, height: 0 }
+        }
+        // _ratio * zoom 为物理像素缩放比；除以 DPR 保证 CSS 100% 对应原图一比一屏幕像素
+        const ratio = (_ratio * zoom) / screenPixelRatio()
         return {
             width: snapToDevicePixel(IMG.naturalWidth * ratio),
             height: snapToDevicePixel(IMG.naturalHeight * ratio),
         }
+    }
+
+    function visualSize(size = imageSize()) {
+        const rotated = Math.abs(rotate) % 180 === 90
+        return rotated
+            ? { width: size.height, height: size.width }
+            : { width: size.width, height: size.height }
+    }
+
+    function canPan(size = imageSize()) {
+        if (!IMG.naturalWidth || !IMG.naturalHeight) return false
+        const vp = viewportSize()
+        const vis = visualSize(size)
+        return vis.width > vp.width + 0.5 || vis.height > vp.height + 0.5
+    }
+
+    function clampCenter(cx, cy, size = imageSize()) {
+        const vp = viewportSize()
+        const vis = visualSize(size)
+        let x = cx
+        let y = cy
+
+        if (vis.width <= vp.width + 0.5) {
+            x = vp.width / 2
+        } else {
+            const minX = vp.width - vis.width / 2
+            const maxX = vis.width / 2
+            x = Math.min(maxX, Math.max(minX, x))
+        }
+
+        if (vis.height <= vp.height + 0.5) {
+            y = vp.height / 2
+        } else {
+            const minY = vp.height - vis.height / 2
+            const maxY = vis.height / 2
+            y = Math.min(maxY, Math.max(minY, y))
+        }
+
+        return { x, y }
+    }
+
+    function renderPosition(size = imageSize()) {
+        const vp = viewportSize()
+        if (!Number.isFinite(centerPxX) || !Number.isFinite(centerPxY)) {
+            centerPxX = vp.width / 2
+            centerPxY = vp.height / 2
+        }
+        const clamped = clampCenter(centerPxX, centerPxY, size)
+        centerPxX = clamped.x
+        centerPxY = clamped.y
+        IMG.style.left = centerPxX - size.width / 2 + 'px'
+        IMG.style.top = centerPxY - size.height / 2 + 'px'
+        IMG.style.right = ''
+        IMG.style.bottom = ''
+    }
+
+    function applyPan(dx, dy) {
+        if (!IMG.naturalWidth || !IMG.naturalHeight) return { x: 0, y: 0 }
+        const size = imageSize()
+        const vp = viewportSize()
+        if (!Number.isFinite(centerPxX) || !Number.isFinite(centerPxY)) {
+            centerPxX = vp.width / 2
+            centerPxY = vp.height / 2
+        }
+        const next = clampCenter(centerPxX + dx, centerPxY + dy, size)
+        const actualX = next.x - centerPxX
+        const actualY = next.y - centerPxY
+        if (Math.abs(actualX) < 1e-4 && Math.abs(actualY) < 1e-4) {
+            return { x: 0, y: 0 }
+        }
+        centerPxX = next.x
+        centerPxY = next.y
+        IMG.style.left = centerPxX - size.width / 2 + 'px'
+        IMG.style.top = centerPxY - size.height / 2 + 'px'
+        return { x: actualX, y: actualY }
     }
 
     function applyImageSize() {
@@ -246,126 +356,178 @@
         return Math.min(maxZoom, Math.max(minZoom, Number(value.toPrecision(12))))
     }
 
-    function deployLT() {
-        if (centerX < 0 || centerY < 0) {
-            centerX = 50
-            centerY = 50
+    function updateCursor() {
+        if (dragScroll && dragScroll.isDragging()) {
+            DRAG.style.cursor = 'grabbing'
+        } else if (canPan()) {
+            DRAG.style.cursor = 'grab'
+        } else {
+            DRAG.style.cursor = 'default'
         }
-        const viewport = viewportSize()
-        var cX = centerX * viewport.width / 100
-        var hX = IMG.offsetWidth / 2
-        var cY = centerY * viewport.height / 100
-        var hY = IMG.offsetHeight / 2
-        IMG.style.left = cX - hX + 'px'
-        IMG.style.top = cY - hY + 'px'
-        IMG.style.right = ''
-        IMG.style.bottom = ''
     }
 
     function adapt(relative = null) {
-        centerX = 50
-        centerY = 50
+        const vp = viewportSize()
+        centerPxX = vp.width / 2
+        centerPxY = vp.height / 2
 
         if (!IMG.naturalWidth || !IMG.naturalHeight) return
 
         if (relative) {
-            const viewport = viewportSize()
             const rotated = Math.abs(rotate) % 180 === 90
             const width = rotated ? IMG.naturalHeight : IMG.naturalWidth
             const height = rotated ? IMG.naturalWidth : IMG.naturalHeight
             const pixelRatio = screenPixelRatio()
-            _ratio = Math.min(viewport.width * pixelRatio / width, viewport.height * pixelRatio / height)
-        }
-        else if (relative == false) {
+            _ratio = Math.min((vp.width * pixelRatio) / width, (vp.height * pixelRatio) / height)
+        } else if (relative == false) {
             _ratio = 1
         }
-        applyImageSize()
-        deployLT()
+        const size = applyImageSize()
+        renderPosition(size)
+        updateCursor()
     }
 
-    // Drag and pinch support
-    var starT, starTLT
-    var evCache = new Array()
-    var touchInitialZoom, firstPinchDistanceX, firstPinchDistanceY
-
-    DRAG.onpointerdown = function (ev) {
-        var e = ev || window.event
-
-        starT = [e.clientX, e.clientY]
-        starTLT = [IMG.offsetLeft, IMG.offsetTop]
-        evCache.push(e)
-        touchInitialZoom = zoom
-        window.addEventListener('pointermove', pointermove)
-        window.addEventListener('pointerup', pointerup)
+    function showBar(autoHideDelay = 1000) {
+        BAR.style.opacity = 1
+        BAR.style.pointerEvents = 'auto'
+        if (BAR_TIMER) {
+            clearTimeout(BAR_TIMER)
+            BAR_TIMER = null
+        }
+        if (autoHideDelay > 0) {
+            BAR_TIMER = setTimeout(() => {
+                BAR.style.opacity = 0
+                BAR.style.pointerEvents = 'none'
+                BAR_TIMER = null
+            }, autoHideDelay)
+        }
     }
 
-    function pointermove(ev) {
-        var e = ev || window.event
-        for (var i = 0; i < evCache.length; i++) {
-            if (ev.pointerId == evCache[i].pointerId) {
-                evCache[i] = ev
-                break;
-            }
+    function hideBar() {
+        if (BAR_TIMER) {
+            clearTimeout(BAR_TIMER)
+            BAR_TIMER = null
         }
-        if (evCache.length == 1) {
-            if (starT == null) return
+        BAR.style.opacity = 0
+        BAR.style.pointerEvents = 'none'
+    }
 
-            if (centerX < 0 || centerY < 0) {
-                centerX = 50
-                centerY = 50
+    const dragScroll = window.createImageViewerDragScroll({
+        el: DRAG,
+        canPan: () => canPan(),
+        onPan: applyPan,
+        onDragStateChange: (dragging) => {
+            if (dragging) {
+                hideBar()
             }
-            
-            IMG.style.left = e.clientX - starT[0] + starTLT[0] + 'px'
-            IMG.style.top = e.clientY - starT[1] + starTLT[1] + 'px'
+            updateCursor()
+        },
+        isInteractiveTarget: () => false,
+    })
 
-            const viewport = viewportSize()
-            centerX = (IMG.offsetLeft + IMG.offsetWidth / 2) * 100 / viewport.width
-            centerY = (IMG.offsetTop + IMG.offsetHeight / 2) * 100 / viewport.height
+    let lastPointerLockExitAt = Number.NEGATIVE_INFINITY
+    let wasPointerLocked = false
+    document.addEventListener('pointerlockchange', () => {
+        const locked = document.pointerLockElement === DRAG
+        if (wasPointerLocked && !locked) {
+            lastPointerLockExitAt = performance.now()
         }
-        else if (evCache.length == 2) {
-            const ev0 = evCache[0], ev1 = evCache[1]
-            const distanceX = Math.abs(ev0.clientX - ev1.clientX), distanceY = Math.abs(ev0.clientY - ev1.clientY)
-            if (!firstPinchDistanceX) firstPinchDistanceX = distanceX
-            if (!firstPinchDistanceY) firstPinchDistanceY = distanceY
+        wasPointerLocked = locked
+    })
 
-            const ratio = Math.sqrt(
-                Math.pow(distanceX / firstPinchDistanceX, 2) + 
-                Math.pow(distanceY / firstPinchDistanceY, 2)
-            ) / Math.SQRT2 
-            
-            if (
-                touchInitialZoom * ratio * _ratio >= minimumImageRatio() &&
-                touchInitialZoom * ratio * _ratio <= MAX_IMAGE_RATIO
+    // 仅处理非鼠标的触控/手写笔单指拖动与双指捏合缩放，鼠标拖拽由 dragScroll 负责
+    const touchCache = []
+    let touchLastPos = null
+    let touchInitialZoom = null
+    let pinchInitialDist = null
+
+    function findTouchIndex(pointerId) {
+        for (let i = 0; i < touchCache.length; i++) {
+            if (touchCache[i].pointerId === pointerId) return i
+        }
+        return -1
+    }
+
+    DRAG.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse') return
+        dragScroll.stopInertia()
+
+        const existingIndex = findTouchIndex(e.pointerId)
+        if (existingIndex >= 0) {
+            touchCache[existingIndex] = e
+        } else {
+            touchCache.push(e)
+        }
+
+        if (touchCache.length === 1) {
+            touchLastPos = { x: e.clientX, y: e.clientY }
+            touchInitialZoom = null
+            pinchInitialDist = null
+        } else if (touchCache.length === 2) {
+            touchLastPos = null
+            touchInitialZoom = zoom
+            pinchInitialDist = Math.hypot(
+                touchCache[0].clientX - touchCache[1].clientX,
+                touchCache[0].clientY - touchCache[1].clientY,
             )
-                setZoom(e, touchInitialZoom * ratio)
         }
-    }
+    })
 
-    function pointerup(ev) {
-        for (var i = 0; i < evCache.length; i++) {
-            if (evCache[i].pointerId == ev.pointerId) {
-                evCache.splice(i, 1)
-                break
+    function onTouchPointerMove(e) {
+        if (e.pointerType === 'mouse') return
+        const idx = findTouchIndex(e.pointerId)
+        if (idx < 0) return
+        touchCache[idx] = e
+
+        if (touchCache.length === 1 && touchLastPos) {
+            const dx = e.clientX - touchLastPos.x
+            const dy = e.clientY - touchLastPos.y
+            touchLastPos = { x: e.clientX, y: e.clientY }
+            applyPan(dx, dy)
+        } else if (touchCache.length === 2) {
+            const ev0 = touchCache[0]
+            const ev1 = touchCache[1]
+            const dist = Math.hypot(ev0.clientX - ev1.clientX, ev0.clientY - ev1.clientY)
+            if (!pinchInitialDist) {
+                pinchInitialDist = dist
+                touchInitialZoom = zoom
+                return
             }
-        }
-        if (evCache.length == 1) starT = null
-        if (evCache.length < 2) {
-            touchInitialZoom = undefined
-            firstPinchDistanceX = undefined
-            firstPinchDistanceY = undefined
-        }
-        
-        if (evCache.length == 0) {
-            window.removeEventListener('pointermove', pointermove)
-            window.removeEventListener('pointerup', pointerup)
+            if (dist <= 0) return
+            const ratio = dist / pinchInitialDist
+            const targetZoom = touchInitialZoom * ratio
+            const centerFocus = {
+                clientX: (ev0.clientX + ev1.clientX) / 2,
+                clientY: (ev0.clientY + ev1.clientY) / 2,
+            }
+            setZoom(centerFocus, targetZoom)
         }
     }
 
-    // deploy buttons
+    function onTouchPointerEnd(e) {
+        if (e.pointerType === 'mouse') return
+        const idx = findTouchIndex(e.pointerId)
+        if (idx < 0) return
+        touchCache.splice(idx, 1)
 
-    function mkTransform(rotate, zoom, showTip = true) {
+        if (touchCache.length === 1) {
+            touchLastPos = { x: touchCache[0].clientX, y: touchCache[0].clientY }
+            touchInitialZoom = null
+            pinchInitialDist = null
+        } else if (touchCache.length === 0) {
+            touchLastPos = null
+            touchInitialZoom = null
+            pinchInitialDist = null
+        }
+    }
+
+    window.addEventListener('pointermove', onTouchPointerMove)
+    window.addEventListener('pointerup', onTouchPointerEnd)
+    window.addEventListener('pointercancel', onTouchPointerEnd)
+
+    function mkTransform(rotateDeg, currentZoom, showTip = true) {
         if (showTip) {
-            RATIO_TEXT.innerText = (_ratio * zoom * 100).toFixed(0) + '%'
+            RATIO_TEXT.innerText = (_ratio * currentZoom * 100).toFixed(0) + '%'
             RATIO.style.visibility = 'visible'
             RATIO.style.opacity = 1
             if (RATIO_TIMER) clearTimeout(RATIO_TIMER)
@@ -375,14 +537,17 @@
                 RATIO_TIMER = null
             }, 2000)
         }
-        // Scaling through CSS transform can expose Chromium's composited image
-        // tile boundaries at fractional ratios. Keep transforms for rotation
-        // only and resize the image itself in applyImageSize().
-        return rotate % 360 ? 'rotate(' + rotate + 'deg)' : 'none'
+        // 使用 CSS transform: scale 会在分数倍率下暴露 Chromium 的合成图块网格线，
+        // 因此始终由 applyImageSize() 直接调整图片布局宽高，transform 仅负责旋转
+        return rotateDeg % 360 ? 'rotate(' + rotateDeg + 'deg)' : 'none'
+    }
+
+    function isFitMode() {
+        return toggle && Math.abs(zoom - 1) < 1e-6
     }
 
     function resetZoom(showTip = true) {
-        // toggle
+        dragScroll.stopInertia()
         toggle = !toggle
         zoom = 1
         adapt(toggle)
@@ -390,81 +555,61 @@
     }
 
     function rotateAntiClockwise() {
+        dragScroll.stopInertia()
         rotate = (rotate + 270) % 360
+        if (isFitMode()) {
+            adapt(true)
+        } else {
+            renderPosition()
+            updateCursor()
+        }
         IMG.style.transform = mkTransform(rotate, zoom)
     }
 
     function rotateClockwise() {
+        dragScroll.stopInertia()
         rotate = (rotate + 90) % 360
+        if (isFitMode()) {
+            adapt(true)
+        } else {
+            renderPosition()
+            updateCursor()
+        }
         IMG.style.transform = mkTransform(rotate, zoom)
     }
 
     function zoomIn(e) {
+        dragScroll.stopInertia()
         const oldSize = imageSize()
         zoom = normalizeZoom(zoom * ZOOM_STEP)
-        applyImageSize()
+        const newSize = applyImageSize()
         IMG.style.transform = mkTransform(rotate, zoom)
-        updatePosition(e, oldSize)
+        updatePosition(e, oldSize, newSize)
+        updateCursor()
     }
 
     function zoomOut(e) {
+        dragScroll.stopInertia()
         const oldSize = imageSize()
         zoom = normalizeZoom(zoom / ZOOM_STEP)
-        applyImageSize()
+        const newSize = applyImageSize()
         IMG.style.transform = mkTransform(rotate, zoom)
-        updatePosition(e, oldSize)
+        updatePosition(e, oldSize, newSize)
+        updateCursor()
     }
 
     function setZoom(e, target) {
+        dragScroll.stopInertia()
         const oldSize = imageSize()
         zoom = normalizeZoom(target)
-        applyImageSize()
+        const newSize = applyImageSize()
         IMG.style.transform = mkTransform(rotate, zoom)
-        updatePosition(e, oldSize)
+        updatePosition(e, oldSize, newSize)
+        updateCursor()
     }
 
     function download() {
         window.downloadImage(IMG.src, true)
-    }
-
-    function previousImg() {
-        if (!window.imgs) return
-        const index = window.imgs.indexOf(url)
-        if (index > 0) {
-            url = window.imgs[index - 1]
-            reinit()
-        } else {
-            showTips('已经是第一张了')
-        }
-    }
-
-    function nextImg() {
-        if (!window.imgs) return
-        const index = window.imgs.indexOf(url)
-        if (index < window.imgs.length - 1) {
-            url = window.imgs[index + 1]
-            reinit()
-        } else {
-            showTips('已经是最后一张了')
-        }
-    }
-
-    function reinit() {
-        _ratio = 1
-        centerX = -1    // to center, with % instead
-        centerY = -1
-        rotate = 0    // degree
-        zoom = 1
-        toggle = false
-        IMG.style.width = ''
-        IMG.style.height = ''
-        IMG.style.left = ''
-        IMG.style.top = ''
-        IMG.style.right = ''
-        IMG.style.bottom = ''
-        IMG.style.transform = 'none'
-        IMG.style.visibility = 'hidden'
-        IMG.src = url.split('&message_id=')[0]
     }
 
     function showTips(str) {
@@ -479,41 +624,147 @@
         }, 2000)
     }
 
-    window.addEventListener('keydown', (e) => {
-        const ltArrow = 37
-        const rtArrow = 39
-        const upArrow = 38
-        const dnArrow = 40
-        let _key
-        if (e) _key = e.which
-        else _key = window.event.keyCode
-        if (_key == ltArrow) {
-            if (!e.shiftKey) previousImg()
-            else IMG.style.left = IMG.offsetLeft + 10 + 'px'
-        } else if (_key == rtArrow) {
-            if (!e.shiftKey) nextImg()
-            else IMG.style.left = IMG.offsetLeft - 10 + 'px'
-        } else if (_key == upArrow) {
-            if (e.ctrlKey) zoomIn({ type: 'click' })
-            else IMG.style.top = IMG.offsetTop + 10 + 'px'
-        } else if (_key == dnArrow) {
-            if (e.ctrlKey) zoomOut({ type: 'click' })
-            else IMG.style.top = IMG.offsetTop - 10 + 'px'
+    function resolveCurrentIndex() {
+        if (!Array.isArray(window.imgs) || window.imgs.length === 0) return -1
+        if (currentIndex >= 0 && currentIndex < window.imgs.length && window.imgs[currentIndex] === url) {
+            return currentIndex
         }
-    })
+        const found = window.imgs.indexOf(url)
+        if (found >= 0) {
+            currentIndex = found
+            return found
+        }
+        return -1
+    }
 
-    var btnactions = [
-        resetZoom, rotateAntiClockwise, rotateClockwise, previousImg, nextImg, zoomIn, zoomOut, download
-    ]
+    function switchToIndex(nextIndex) {
+        if (!Array.isArray(window.imgs) || nextIndex < 0 || nextIndex >= window.imgs.length) return
+        currentIndex = nextIndex
+        url = window.imgs[nextIndex]
+        reinit()
+        showBar(1500)
+    }
 
-    var btns = document.getElementsByTagName('button')
-    for (var i in btns) {
-        btns[i].onclick = btnactions[i]
+    function previousImg() {
+        if (!window.imgs || !window.imgs.length) return
+        const index = resolveCurrentIndex()
+        if (index > 0) {
+            switchToIndex(index - 1)
+        } else {
+            showTips('已经是第一张了')
+        }
+    }
+
+    function nextImg() {
+        if (!window.imgs || !window.imgs.length) return
+        const index = resolveCurrentIndex()
+        if (index >= 0 && index < window.imgs.length - 1) {
+            switchToIndex(index + 1)
+        } else {
+            showTips('已经是最后一张了')
+        }
+    }
+
+    function reinit() {
+        dragScroll.cancelDrag()
+        dragScroll.stopInertia()
+        _ratio = 1
+        centerPxX = null
+        centerPxY = null
+        rotate = 0
+        zoom = 1
+        toggle = false
+        retriedNtCurrentImage = false
+        IMG.style.width = ''
+        IMG.style.height = ''
+        IMG.style.left = ''
+        IMG.style.top = ''
+        IMG.style.right = ''
+        IMG.style.bottom = ''
+        IMG.style.transform = 'none'
+        IMG.style.visibility = 'hidden'
+        DRAG.style.cursor = 'default'
+        IMG.src = stripViewerMeta(url)
+    }
+
+    function preloadUrl(rawUrl) {
+        const clean = stripViewerMeta(rawUrl)
+        if (!clean || preloadedUrls.has(clean)) return
+        if (preloadedUrls.size >= MAX_PRELOAD_CACHE) {
+            preloadedUrls.clear()
+        }
+        preloadedUrls.add(clean)
+        const preloader = new Image()
+        preloader.referrerPolicy = 'no-referrer'
+        preloader.src = clean
+    }
+
+    function preloadAdjacentImages() {
+        if (!Array.isArray(window.imgs) || window.imgs.length <= 1) return
+        const index = resolveCurrentIndex()
+        if (index > 0) preloadUrl(window.imgs[index - 1])
+        if (index >= 0 && index < window.imgs.length - 1) preloadUrl(window.imgs[index + 1])
+    }
+
+    function isNtDownloadUrl(targetUrl) {
+        const lower = String(targetUrl || '').toLowerCase()
+        return (
+            lower.startsWith('https://multimedia.nt.qq.com.cn/download') ||
+            lower.startsWith('http://multimedia.nt.qq.com.cn/download') ||
+            lower.startsWith('https://gchat.qpic.cn/download') ||
+            lower.startsWith('http://gchat.qpic.cn/download')
+        )
+    }
+
+    function extractNtPicParams(targetUrl) {
+        if (!isNtDownloadUrl(targetUrl)) return null
+        try {
+            const parsed = new URL(targetUrl)
+            let fileId = null
+            let appid = null
+            for (const [k, v] of parsed.searchParams.entries()) {
+                const lowerKey = k.toLowerCase()
+                if (lowerKey === 'fileid' && fileId === null && v.trim()) fileId = v.trim()
+                if (lowerKey === 'appid' && appid === null && v.trim()) appid = v.trim()
+            }
+            if (!fileId) return null
+            return { fileId, appid: appid || '1407' }
+        } catch {
+            return null
+        }
     }
 
     IMG.onload = () => {
+        // 首次加载或切图后重置为适应窗口
+        toggle = false
         resetZoom(false)
         IMG.style.visibility = 'visible'
+        preloadAdjacentImages()
+    }
+
+    IMG.onerror = async () => {
+        const currentSrc = IMG.src
+        const ntParams = extractNtPicParams(currentSrc)
+        if (!retriedNtCurrentImage && ntParams && typeof window.getNTPicURLbyFileid === 'function') {
+            retriedNtCurrentImage = true
+            try {
+                const refreshed = await window.getNTPicURLbyFileid(ntParams.fileId, ntParams.appid)
+                if (refreshed && refreshed !== currentSrc) {
+                    const idx = resolveCurrentIndex()
+                    url = replaceBaseViewerUrl(url, refreshed)
+                    if (idx >= 0) {
+                        window.imgs[idx] = url
+                    }
+                    IMG.src = refreshed
+                    return
+                }
+            } catch (e) {
+                console.error('图片查看器刷新过期图片链接失败:', e)
+            }
+        }
+        IMG.style.visibility = 'hidden'
+        updateCursor()
+        showTips('图片加载失败')
     }
 
     function zoomFocus(e) {
@@ -524,116 +775,325 @@
         return { x: e.clientX, y: e.clientY }
     }
 
-    // Adjust focus while changing the image's layout size rather than its
-    // composited transform scale.
-    function updatePosition(e, oldSize) {
+    function updatePosition(e, oldSize, newSize = imageSize()) {
+        const vp = viewportSize()
+        if (!oldSize || oldSize.width <= 0 || oldSize.height <= 0 || newSize.width <= 0 || newSize.height <= 0) {
+            centerPxX = vp.width / 2
+            centerPxY = vp.height / 2
+            renderPosition(newSize)
+            return
+        }
         const focus = zoomFocus(e)
-        const newSize = imageSize()
-        const oldLeft = parseFloat(IMG.style.left) || IMG.offsetLeft
-        const oldTop = parseFloat(IMG.style.top) || IMG.offsetTop
-        const radians = rotate * Math.PI / 180
+        const oldCenterX = Number.isFinite(centerPxX) ? centerPxX : vp.width / 2
+        const oldCenterY = Number.isFinite(centerPxY) ? centerPxY : vp.height / 2
+        const radians = (rotate * Math.PI) / 180
         const cos = Math.cos(radians)
         const sin = Math.sin(radians)
-        const oldCenterX = oldLeft + oldSize.width / 2
-        const oldCenterY = oldTop + oldSize.height / 2
         const screenX = focus.x - oldCenterX
         const screenY = focus.y - oldCenterY
         const localX = cos * screenX + sin * screenY
         const localY = -sin * screenX + cos * screenY
-        const nextLocalX = localX * newSize.width / oldSize.width
-        const nextLocalY = localY * newSize.height / oldSize.height
+        const nextLocalX = (localX * newSize.width) / oldSize.width
+        const nextLocalY = (localY * newSize.height) / oldSize.height
         const nextCenterX = focus.x - (cos * nextLocalX - sin * nextLocalY)
         const nextCenterY = focus.y - (sin * nextLocalX + cos * nextLocalY)
 
-        IMG.style.left = nextCenterX - newSize.width / 2 + 'px'
-        IMG.style.top = nextCenterY - newSize.height / 2 + 'px'
-
+        const clamped = clampCenter(nextCenterX, nextCenterY, newSize)
+        centerPxX = clamped.x
+        centerPxY = clamped.y
+        IMG.style.left = centerPxX - newSize.width / 2 + 'px'
+        IMG.style.top = centerPxY - newSize.height / 2 + 'px'
     }
 
-    DRAG.onwheel = e => {
-        const isTouchPad = Math.abs(e.deltaY) < 100 && !window.disableTouchPad
-        const wheelDeltaX = Number.isFinite(e.wheelDeltaX) ? e.wheelDeltaX : -e.deltaX
-        const wheelDeltaY = Number.isFinite(e.wheelDeltaY) ? e.wheelDeltaY : -e.deltaY
-        if (!e.ctrlKey && isTouchPad) {
-            IMG.style.top = IMG.offsetTop + wheelDeltaY * WHEEL_PAN_MULTIPLIER + 'px'
-            IMG.style.left = IMG.offsetLeft + wheelDeltaX * WHEEL_PAN_MULTIPLIER + 'px'
+    DRAG.addEventListener('dblclick', (e) => {
+        if (dragScroll.shouldSuppressClick()) return
+        if (!IMG.naturalWidth || !IMG.naturalHeight) return
+        dragScroll.stopInertia()
+
+        const oldSize = imageSize()
+        if (isFitMode()) {
+            toggle = false
+            zoom = 1
+            _ratio = 1
+            const newSize = applyImageSize()
+            updatePosition(e, oldSize, newSize)
+            IMG.style.transform = mkTransform(rotate, zoom, true)
+            updateCursor()
+        } else {
+            toggle = true
+            zoom = 1
+            adapt(true)
+            IMG.style.transform = mkTransform(rotate, zoom, true)
+        }
+    })
+
+    DRAG.addEventListener(
+        'wheel',
+        (e) => {
+            e.preventDefault()
+            dragScroll.stopInertia()
+
+            const isTouchPad = Math.abs(e.deltaY) < 100 && !window.disableTouchPad
+            const wheelDeltaX = Number.isFinite(e.wheelDeltaX) ? e.wheelDeltaX : -e.deltaX
+            const wheelDeltaY = Number.isFinite(e.wheelDeltaY) ? e.wheelDeltaY : -e.deltaY
+
+            if (!e.ctrlKey && isTouchPad) {
+                applyPan(wheelDeltaX * WHEEL_PAN_MULTIPLIER, wheelDeltaY * WHEEL_PAN_MULTIPLIER)
+                return
+            }
+            if (e.shiftKey) {
+                applyPan((wheelDeltaX * WHEEL_PAN_MULTIPLIER) / 5, (wheelDeltaY * WHEEL_PAN_MULTIPLIER) / 5)
+                return
+            }
+            // 触控板双指捏合会触发 ctrlKey + 小幅连续 deltaY，走指数平滑缩放
+            if (e.ctrlKey && Math.abs(e.deltaY) < 50 && !window.disableTouchPad) {
+                setZoom(e, zoom * Math.exp(-e.deltaY * 0.01))
+                return
+            }
+
+            const deltaY = isTouchPad && Math.abs(e.deltaY) < 30 ? e.deltaY * 10 : e.deltaY
+            if (deltaY < 0) {
+                zoomIn(e)
+            } else if (deltaY > 0) {
+                zoomOut(e)
+            }
+        },
+        { passive: false },
+    )
+
+    window.addEventListener('resize', () => {
+        const nextVp = viewportSize()
+        if (!IMG.naturalWidth || !IMG.naturalHeight) {
+            lastViewportSize = nextVp
             return
         }
-        if (e.shiftKey) {
-            IMG.style.top = IMG.offsetTop + wheelDeltaY * WHEEL_PAN_MULTIPLIER / 5 + 'px'
-            IMG.style.left = IMG.offsetLeft + wheelDeltaX * WHEEL_PAN_MULTIPLIER / 5 + 'px'
-            return
+        if (isFitMode()) {
+            adapt(true)
+        } else if (Number.isFinite(centerPxX) && Number.isFinite(centerPxY)) {
+            centerPxX = (centerPxX / Math.max(1, lastViewportSize.width)) * nextVp.width
+            centerPxY = (centerPxY / Math.max(1, lastViewportSize.height)) * nextVp.height
+            renderPosition()
+            updateCursor()
         }
-        const deltaY = (isTouchPad && Math.abs(e.deltaY) < 30) ? e.deltaY * 10 : e.deltaY
-        if (deltaY < 0) {
-            zoomIn(e)
-        }
-        else if (deltaY > 0) {
-            zoomOut(e)
-        }
-    }
+        lastViewportSize = nextVp
+    })
 
     document.addEventListener('keydown', (e) => {
-        if (e.repeat) return
-        if (e.key === 'w' && e.ctrlKey === true || e.key === 'Escape') {
+        if (e.key === 'Escape') {
+            if (e.repeat) return
+            // 若当前正在拖拽或刚按 Escape 退出了 Pointer Lock，则仅中止拖拽而不误关闭窗口
+            if (
+                dragScroll.isDragging() ||
+                dragScroll.hasPointerLock() ||
+                performance.now() - lastPointerLockExitAt < 150
+            ) {
+                dragScroll.cancelDrag()
+                return
+            }
             window.close()
+            return
+        }
+
+        if (e.ctrlKey && !e.shiftKey && !e.altKey) {
+            const lower = e.key.toLowerCase()
+            if (lower === 'w') {
+                if (!e.repeat) window.close()
+                return
+            }
+            if (lower === 'c') {
+                e.preventDefault()
+                window.copyImage(IMG.src)
+                showTips('已复制图片')
+                return
+            }
+            if (lower === 's') {
+                e.preventDefault()
+                download()
+                return
+            }
+            if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                zoomIn({ type: 'click' })
+                return
+            }
+            if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                zoomOut({ type: 'click' })
+                return
+            }
+            if (e.key === '+' || e.key === '=') {
+                e.preventDefault()
+                zoomIn({ type: 'click' })
+                return
+            }
+            if (e.key === '-') {
+                e.preventDefault()
+                zoomOut({ type: 'click' })
+                return
+            }
+            if (e.key === '0') {
+                e.preventDefault()
+                toggle = false
+                resetZoom(true)
+                return
+            }
+        }
+
+        switch (e.key) {
+            case 'ArrowLeft':
+                e.preventDefault()
+                if (e.shiftKey) {
+                    dragScroll.stopInertia()
+                    applyPan(KEY_PAN_STEP, 0)
+                } else {
+                    previousImg()
+                }
+                break
+            case 'ArrowRight':
+                e.preventDefault()
+                if (e.shiftKey) {
+                    dragScroll.stopInertia()
+                    applyPan(-KEY_PAN_STEP, 0)
+                } else {
+                    nextImg()
+                }
+                break
+            case 'ArrowUp':
+                e.preventDefault()
+                dragScroll.stopInertia()
+                applyPan(0, KEY_PAN_STEP)
+                break
+            case 'ArrowDown':
+                e.preventDefault()
+                dragScroll.stopInertia()
+                applyPan(0, -KEY_PAN_STEP)
+                break
+            case '+':
+            case '=':
+                e.preventDefault()
+                zoomIn({ type: 'click' })
+                break
+            case '-':
+                e.preventDefault()
+                zoomOut({ type: 'click' })
+                break
+            case '0':
+                e.preventDefault()
+                toggle = false
+                resetZoom(true)
+                break
+            case '1':
+                e.preventDefault()
+                resetZoom(true)
+                break
+            case 'r':
+            case 'R':
+                e.preventDefault()
+                if (e.shiftKey) rotateAntiClockwise()
+                else rotateClockwise()
+                break
+            case 'l':
+            case 'L':
+                e.preventDefault()
+                rotateAntiClockwise()
+                break
         }
     })
 
-    var timer = setTimeout(() => {
-        BAR.style.opacity = 0
-    }, 5000)
-    BAR.onmouseout = function () {
-        if (timer) {
-            clearTimeout(timer)
-            timer = null
+    document.getElementById('btn-toggle').onclick = () => resetZoom(true)
+    document.getElementById('btn-rotate-left').onclick = rotateAntiClockwise
+    document.getElementById('btn-rotate-right').onclick = rotateClockwise
+    PREV_BTN.onclick = previousImg
+    NEXT_BTN.onclick = nextImg
+    document.getElementById('btn-zoom-in').onclick = (e) => zoomIn({ type: 'click' })
+    document.getElementById('btn-zoom-out').onclick = (e) => zoomOut({ type: 'click' })
+    document.getElementById('btn-download').onclick = download
+
+    showBar(5000)
+
+    let mouseInsideBar = false
+    BAR.addEventListener('mouseover', () => {
+        mouseInsideBar = true
+        showBar(0)
+    })
+    BAR.addEventListener('mouseout', () => {
+        mouseInsideBar = false
+        showBar(1000)
+    })
+    window.addEventListener('mousemove', (e) => {
+        if (dragScroll.isDragging()) return
+        if (e.clientY >= window.innerHeight - BAR_WAKE_ZONE_HEIGHT) {
+            showBar(mouseInsideBar ? 0 : 1200)
         }
-        timer = setTimeout(() => {
-            BAR.style.opacity = 0
-        }, 1000)
-    }
-    BAR.onmouseover = function () {
-        if (timer) {
-            clearTimeout(timer)
-            timer = null
-        }
-        BAR.style.opacity = 1
-    }
+    })
+
     DRAG.addEventListener('contextmenu', (e) => {
-        console.log(e)
-        var items = []
-        items.push({
-            title: '下载',
-            fn: function () {
-                window.downloadImage(IMG.src)
-            }
-        })
-        items.push({
-            title: '另存为',
-            fn: function () {
-                download()
-            }
-        })
-        items.push({
-            title: '复制图片',
-            fn: function () {
-                window.copyImage(IMG.src)
-            }
-        })
-        items.push({
-            title: '复制 URL',
-            fn: function () {
-                navigator.clipboard.writeText(IMG.src)
-            }
-        })
-        items.push({
-            title: '添加为表情',
-            fn: function () {
-                window.saveSticker(IMG.src)
-            }
-        })
+        const items = [
+            {
+                title: '下载',
+                fn: () => window.downloadImage(IMG.src),
+            },
+            {
+                title: '另存为',
+                fn: () => download(),
+            },
+            {
+                title: '复制图片',
+                fn: () => window.copyImage(IMG.src),
+            },
+            {
+                title: '复制 URL',
+                fn: () => navigator.clipboard.writeText(IMG.src),
+            },
+            {
+                title: '添加为表情',
+                fn: () => window.saveSticker(IMG.src),
+            },
+        ]
         basicContext.show(items, e)
     })
+
+    function applyGalleryNavVisibility(enabled) {
+        if (enabled) {
+            BAR.style.minWidth = '500px'
+            BAR_TABLE.style.minWidth = '480px'
+            PREV_BTN.parentElement.style.display = ''
+            NEXT_BTN.parentElement.style.display = ''
+        } else {
+            BAR.style.minWidth = '380px'
+            BAR_TABLE.style.minWidth = '360px'
+            PREV_BTN.parentElement.style.display = 'none'
+            NEXT_BTN.parentElement.style.display = 'none'
+        }
+    }
+
+    if (typeof window.onImageViewerInit === 'function') {
+        window.onImageViewerInit((payload) => {
+            if (!payload) return
+            window.disableTouchPad = Boolean(payload.disableTouchPad)
+            applyGalleryNavVisibility(Boolean(payload.enableGalleryNav))
+
+            if (Array.isArray(payload.imgs) && payload.imgs.length > 0) {
+                window.imgs = payload.imgs.slice()
+                const targetUrl = payload.url || url
+                const idx = window.imgs.indexOf(targetUrl)
+                if (idx >= 0) {
+                    currentIndex = idx
+                    url = window.imgs[idx]
+                } else {
+                    currentIndex = 0
+                }
+            }
+
+            if (IMG.complete && IMG.naturalWidth > 0) {
+                preloadAdjacentImages()
+            }
+        })
+    }
+
+    if (url) {
+        IMG.src = stripViewerMeta(url)
+    }
 </script>
 <script src="file-manager/assets/basicContext.min.js"></script>
 

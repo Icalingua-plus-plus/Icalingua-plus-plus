@@ -30,6 +30,7 @@
         "test:image-visual-kind": "cross-env TS_NODE_PROJECT=tsconfig.json node --require ts-node/register/transpile-only --test src/renderer/utils/imageVisualKind.test.ts",
         "test:process-files": "cross-env TS_NODE_PROJECT=tsconfig.json node --require ts-node/register/transpile-only --test src/renderer/utils/processFiles.test.ts",
         "test:qq-image-url": "cross-env TS_NODE_PROJECT=tsconfig.json node --require ts-node/register/transpile-only --test src/renderer/utils/qqImageUrl.test.ts",
+        "test:image-viewer": "cross-env TS_NODE_PROJECT=tsconfig.json node --require ts-node/register/transpile-only --test src/utils/imgViewDragScroll.test.ts",
         "test:virtual-list": "cross-env TS_NODE_PROJECT=tsconfig.json node --require ts-node/register/transpile-only --test src/renderer/utils/virtualList.test.ts src/renderer/components/VirtualList.electron.test.cjs"
     },
     "build": {
