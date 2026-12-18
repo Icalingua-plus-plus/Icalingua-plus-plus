@@ -1,2 +1,2 @@
 #!/usr/bin/bash
-electron38 /usr/lib/icalingua/icalingua.asar "$@"
+electron43 /usr/lib/icalingua/icalingua.asar "$@"

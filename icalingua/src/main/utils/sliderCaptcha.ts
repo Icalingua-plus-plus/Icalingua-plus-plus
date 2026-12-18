@@ -98,6 +98,18 @@ export async function openSliderCaptcha(url: string, onVerified: (ticket: string
                 sessionId,
             )
             if (!sessionId) {
+                // Electron 43 中 enableDeviceEmulation 在跨源导航后会丢失屏幕指标，需通过 CDP 持久化移动设备参数
+                await contents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
+                    width: 0,
+                    height: 0,
+                    deviceScaleFactor: 2.75,
+                    mobile: true,
+                    screenWidth: 393,
+                    screenHeight: 851,
+                    positionX: 0,
+                    positionY: 0,
+                    scale: 1,
+                })
                 await contents.debugger.sendCommand('Emulation.setEmitTouchEventsForMouse', {
                     enabled: true,
                     configuration: 'mobile',
