@@ -5,7 +5,7 @@ on:
   - workflow_dispatch
 
 env:
-  SIGNPATH_ENABLED: ${{ github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/v') }}
+  SIGNPATH_ENABLED: ${{ startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/develop' && vars.ENABLE_DEVELOP_SIGN == 'true') }}
 
 jobs:
   install:
