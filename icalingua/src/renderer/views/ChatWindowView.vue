@@ -170,7 +170,7 @@ import { ipcRenderer } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import ipc from '../utils/ipc'
-import { processFiles } from '../utils/processFiles'
+import { buildChooseFileTypeTitle, buildSendMessagePayloads } from '../utils/processFiles'
 import { createRendererLifecycleScope } from '../utils/rendererLifecycleScope'
 import { messageIdsEquivalent } from '@icalingua/storage-providers/MessageId'
 import {
@@ -837,38 +837,46 @@ export default {
 
             if (this.isInMiddle) await this.returnToLatest()
 
-            const hasImages = (files || []).some((file) => file.type.includes('image'))
+            const hasImages = (files || []).some((file) => (file.type || '').includes('image'))
             const compressImages = hasImages ? (await ipc.getSettings()).compressImages : false
-            const processed = await processFiles(files || [], (msg) => this.$message.warning(msg), compressImages)
-            const media = [...(extraMedia || []), ...processed.media]
-
-            if (resend) ipc.deleteMessage(this.roomId, resend)
-            ipc.sendMessage({
+            const payloads = await buildSendMessagePayloads({
                 content,
                 roomId: this.roomId,
-                file: processed.file,
-                replyMessage,
                 room: this.room,
-                media,
+                files,
+                extraMedia,
+                replyMessage,
                 sticker,
                 messageType,
+                warnLargeFile: (msg) => this.$message.warning(msg),
+                compressImages,
             })
+
+            if (resend) ipc.deleteMessage(this.roomId, resend)
+            for (const payload of payloads) {
+                ipc.sendMessage(payload)
+            }
         },
 
         openImage: ipc.downloadFileByMessageData,
         downloadImage: ipc.downloadImage,
 
-        async openChooseFileType(file) {
-            if (!file) return
-            if ((await ipc.getSettings()).disableChooseFileType) return this.$refs.room.onFileChange(file)
+        async openChooseFileType(files) {
+            const list = Array.from(files || [])
+            if (!list.length) return
+            if ((await ipc.getSettings()).disableChooseFileType) return this.$refs.room.onFileChange(list)
+            this.tempFile = list
+            this.tempFileName = buildChooseFileTypeTitle(list)
             this.chooseFileTypeShown = true
-            this.tempFile = file
-            this.tempFileName = '选择文件 ' + file[0].name + ' 的发送方式'
         },
 
         chooseFileType(type) {
+            const files = this.tempFile
+            this.tempFile = null
             this.chooseFileTypeShown = false
-            this.$refs.room.onFileChange(this.tempFile, type === 'file')
+            if (files && files.length) {
+                this.$refs.room.onFileChange(files, type === 'file')
+            }
         },
 
         async sendDice(value) {

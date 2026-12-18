@@ -286,16 +286,32 @@
                 编辑重发
             </div>
 
-            <!-- 多图预览条：位于输入框上方，类似回复面板 -->
+            <!-- 待发送附件预览条：位于输入框上方，统一展示图片与文件 -->
             <transition name="vac-slide-up">
-                <div v-if="imageFiles.length && showFooter" class="vac-attached-images-bar">
+                <div v-if="files.length && showFooter" class="vac-attached-images-bar">
                     <div class="vac-attached-images-list" @wheel.prevent="onImageListWheel">
-                        <div v-for="(img, idx) in imageFiles" :key="idx" class="vac-attached-image-item">
-                            <img :src="img" @click="openImage(img)" />
-                            <div class="vac-attached-image-remove" @click="removeImage(idx)">
-                                <svg-icon name="close" param="image" />
+                        <template v-for="(file, idx) in files">
+                            <div v-if="isAttachedImage(file)" :key="idx" class="vac-attached-image-item">
+                                <img :src="file.localUrl || file.url" @click="openImage(file.localUrl || file.url)" />
+                                <div class="vac-attached-image-remove" @click="removeFile(idx)">
+                                    <svg-icon name="close" param="image" />
+                                </div>
                             </div>
-                        </div>
+                            <div v-else :key="idx" class="vac-attached-file-item" :title="getAttachedFileName(file)">
+                                <div class="vac-attached-file-icon">
+                                    <svg-icon :name="isAttachedAudio(file) ? 'microphone' : 'file'" />
+                                </div>
+                                <div class="vac-attached-file-meta">
+                                    <div class="vac-attached-file-name">{{ getAttachedFileName(file) }}</div>
+                                    <div v-if="formatAttachedFileSize(file.size)" class="vac-attached-file-size">
+                                        {{ formatAttachedFileSize(file.size) }}
+                                    </div>
+                                </div>
+                                <div class="vac-attached-image-remove" @click="removeFile(idx)">
+                                    <svg-icon name="close" param="image" />
+                                </div>
+                            </div>
+                        </template>
                     </div>
                     <div class="vac-icon-reply">
                         <div class="vac-svg-button" @click="resetMediaFile">
@@ -362,41 +378,6 @@
                     </span>
                 </el-dialog>
 
-                <div v-if="videoFiles.length" class="vac-media-container">
-                    <div class="vac-svg-button vac-icon-media" @click="resetMediaFile">
-                        <slot name="image-close-icon">
-                            <svg-icon name="close" param="image" />
-                        </slot>
-                    </div>
-                    <div ref="mediaFile" class="vac-media-file">
-                        <video width="100%" height="100%" controls>
-                            <source :src="videoFiles[0]" type="video/mp4" />
-                            <source :src="videoFiles[0]" type="video/ogg" />
-                            <source :src="videoFiles[0]" type="video/webm" />
-                        </video>
-                    </div>
-                </div>
-
-                <div
-                    v-else-if="files.length && !imageFiles.length && !videoFiles.length"
-                    class="vac-file-container"
-                    :class="{ 'vac-file-container-edit': editedMessage._id }"
-                >
-                    <div class="vac-icon-file-room">
-                        <slot name="file-icon">
-                            <svg-icon name="file" />
-                        </slot>
-                    </div>
-                    <div class="vac-file-message-room" :title="files[0].name + '.' + files[0].extension">
-                        {{ files[0].name + '.' + files[0].extension }}
-                    </div>
-                    <div class="vac-svg-button vac-icon-remove" @click="resetMessage(null, true)">
-                        <slot name="file-close-icon">
-                            <svg-icon name="close" />
-                        </slot>
-                    </div>
-                </div>
-
                 <transition name="vac-fade-search-input">
                     <SearchInput
                         ref="quickface"
@@ -449,18 +430,11 @@
                 </transition>
 
                 <textarea
-                    v-show="!files.length || imageFiles.length || videoFiles.length"
                     ref="roomTextarea"
                     :placeholder="textMessages.TYPE_MESSAGE"
                     class="vac-textarea"
                     :class="{
                         'vac-textarea-outline': editAndResend,
-                    }"
-                    :style="{
-                        'min-height': `${
-                            mediaDimensions ? `min(calc( 100vh - 120px), ${mediaDimensions.height}px)` : '20px'
-                        }`,
-                        'padding-left': `${mediaDimensions ? mediaDimensions.width - 10 : 12}px`,
                     }"
                     @input="onChangeInput"
                     @keydown="onTextareaKeydown"
@@ -602,13 +576,20 @@ import faceNames from '../../../../../../static/faceNames'
 import getStaticPath from '../../../../../utils/getStaticPath'
 
 import ipc from '../../../../utils/ipc'
+import formatFileSize from '../../../../../utils/formatFileSize'
+import {
+    getFileDisplayName,
+    hasMediaCandidate,
+    normalizeDroppedFileType,
+    splitFileName,
+} from '../../../../utils/processFiles'
 import { buildRoomViewerImageList } from '../../../../utils/imageVisualKind'
 import { toQqImageOriginalUrl } from '../../../../utils/qqImageUrl'
 import { playMessageDissolve } from '../../../../utils/messageDissolveEffect'
 import { compareMessageOrder, messageIdKey } from '../../../../utils/messageOrder'
 import { createRendererLifecycleScope } from '../../../../utils/rendererLifecycleScope'
 import { detectMobile, iOSDevice } from '../../utils/mobileDetection'
-import { isImageFile, isVideoFile, isAudioFile } from '../../utils/mediaFile'
+import { isImageFile, isAudioFile } from '../../utils/mediaFile'
 import { getOrderedMessageParts } from '../../utils/messageMediaOrder'
 import Recorder from '../../utils/recorder'
 import groupMemberCache from '@/utils/groupMemberCache'
@@ -700,9 +681,6 @@ export default {
             loadingTailMessages: false,
             files: [],
             attachedObjectUrls: new Set(),
-            imageFiles: [],
-            videoFiles: [],
-            mediaDimensions: null,
             fileDialog: false,
             emojiOpened: false,
             scrollIcon: false,
@@ -846,6 +824,9 @@ export default {
         },
         audioRecordingHint() {
             return this.isAudioStarting ? '准备完成后再开始说话' : '点击“完成”结束录音'
+        },
+        imageFiles() {
+            return this.files.filter((file) => this.isAttachedImage(file)).map((file) => file.localUrl || file.url)
         },
     },
     watch: {
@@ -1013,13 +994,7 @@ export default {
             const imageHTML = event.clipboardData.getData('text/html') || '.'
             console.log(imageHTML)
             if (event.clipboardData.files && event.clipboardData.files.length) {
-                // Using the path attribute to get absolute file path
-                if (!event.clipboardData.files[0].path) {
-                    console.log('No file path found.')
-                    this.onFileChange(event.clipboardData.files)
-                    return
-                }
-                this.$emit('open-choose-file-type', event.clipboardData.files)
+                this.handleIncomingFiles(event.clipboardData.files)
             } else if (imageHTML.indexOf('<img ') !== -1) {
                 try {
                     const imageMatch = imageHTML.match(/<img [^>]*>/)[0]
@@ -1046,13 +1021,7 @@ export default {
                 }
             }
             if (event.dataTransfer.files.length) {
-                // Using the path attribute to get absolute file path
-                if (!event.dataTransfer.files[0].path) {
-                    console.log('No file path found.')
-                    this.onFileChange(event.dataTransfer.files)
-                    return
-                }
-                this.$emit('open-choose-file-type', event.dataTransfer.files)
+                this.handleIncomingFiles(event.dataTransfer.files)
             } else if (event.dataTransfer.getData('text/html')) {
                 //富文本中的图片
                 const imageHTML = event.dataTransfer.getData('text/html')
@@ -2049,30 +2018,12 @@ export default {
             }
             return false
         },
-        onMediaLoad() {
-            let height = this.$refs.mediaFile.clientHeight
-            let width = 0
-            if (height < 30) {
-                height = 30
-                width = this.$refs.mediaFile.clientWidth
-            }
-            height -= 10
-            width = width || Math.floor((height * this.$refs.mediaFile.clientWidth) / this.$refs.mediaFile.clientHeight)
-            if (width < 30) width = 30
-
-            this.mediaDimensions = {
-                height: height,
-                width: width + 26,
-            }
-        },
         resetMessage(disableMobileFocus = null, editFile = null) {
             this.$emit('typing-message', null)
             this.releaseAttachedObjectUrls()
 
             if (editFile) {
                 this.files = []
-                this.imageFiles = []
-                this.videoFiles = []
                 this.setMessageText('')
                 return
             }
@@ -2082,9 +2033,6 @@ export default {
             this.editedMessage = {}
             this.messageReply = null
             this.files = []
-            this.mediaDimensions = null
-            this.imageFiles = []
-            this.videoFiles = []
             this.emojiOpened = false
             this.editAndResend = false
             this.preventKeyboardFromClosing()
@@ -2101,7 +2049,6 @@ export default {
             const blob = await read[0].getType(type)
             if (this._isBeingDestroyed || this._isDestroyed) return
             const url = this.registerAttachedObjectUrl(URL.createObjectURL(blob))
-            this.imageFiles.push(url)
             this.files.push({
                 name: '粘贴的图片',
                 type: type,
@@ -2124,22 +2071,51 @@ export default {
         },
         resetMediaFile() {
             this.releaseAttachedObjectUrls()
-            this.mediaDimensions = null
-            this.imageFiles = []
-            this.videoFiles = []
             this.editedMessage.file = null
             this.files = []
             this.focusTextarea()
             this.scheduleTextareaResize()
         },
-        removeImage(idx) {
+        isAttachedImage(file) {
+            return Boolean(isImageFile(file))
+        },
+        isAttachedAudio(file) {
+            return Boolean(isAudioFile(file))
+        },
+        getAttachedFileName(file) {
+            return getFileDisplayName(file)
+        },
+        formatAttachedFileSize(size) {
+            return Number.isFinite(size) ? formatFileSize(size) : ''
+        },
+        getLocalFilePath(file) {
+            if (!file) return ''
+            if (file.path) return file.path
+            if (webUtils && webUtils.getPathForFile) {
+                try {
+                    return webUtils.getPathForFile(file) || ''
+                } catch (e) {
+                    console.error(e)
+                }
+            }
+            return ''
+        },
+        handleIncomingFiles(fileList) {
+            const incoming = Array.from(fileList || [])
+            if (!incoming.length) return
+            const hasLocalPath = incoming.some((file) => Boolean(this.getLocalFilePath(file)))
+            if (!hasLocalPath || !hasMediaCandidate(incoming)) {
+                this.onFileChange(incoming)
+                return
+            }
+            this.$emit('open-choose-file-type', incoming)
+        },
+        removeFile(idx) {
             const file = this.files[idx]
-            this.releaseAttachedObjectUrl(this.imageFiles[idx])
             this.releaseAttachedObjectUrl(file?.localUrl)
             this.releaseAttachedObjectUrl(file?.url)
-            this.imageFiles.splice(idx, 1)
             this.files.splice(idx, 1)
-            if (!this.imageFiles.length && !this.files.length) {
+            if (!this.files.length) {
                 this.resetMediaFile()
             }
         },
@@ -2342,14 +2318,6 @@ export default {
 
             if (message.file) {
                 this.files = [message.file]
-
-                if (isImageFile(message.file)) {
-                    this.imageFiles = [message.file.url]
-                    this.lifecycleScope.timeout(() => this.onMediaLoad(), 0)
-                } else if (isVideoFile(message.file)) {
-                    this.videoFiles = [message.file.url]
-                    this.lifecycleScope.timeout(() => this.onMediaLoad(), 50)
-                }
             }
 
             this.setMessageText(message.content)
@@ -2444,75 +2412,60 @@ export default {
             this.$refs.file.click()
         },
         async onFileChange(files, force = false) {
-            this.fileDialog = true
+            const incoming = Array.from(files || [])
+            if (!incoming.length) return
 
-            for (let i = 0; i < files.length; i++) {
-                const file = files[i]
-                let filePath = file.path
-                if (!filePath && webUtils && webUtils.getPathForFile) {
-                    console.log('Electron >= 32.0.0')
+            this.fileDialog = true
+            const skippedDirs = []
+
+            for (const file of incoming) {
+                const filePath = this.getLocalFilePath(file)
+                if (filePath) {
                     try {
-                        filePath = webUtils.getPathForFile(file)
+                        const stat = await fs.promises.stat(filePath)
+                        if (stat.isDirectory()) {
+                            skippedDirs.push(file.name || path.basename(filePath))
+                            continue
+                        }
                     } catch (e) {
-                        console.error(e)
+                        // 忽略 stat 异常，继续按文件处理
                     }
                 }
-                const typeIndex = file.name.lastIndexOf('.')
 
+                const { name, extension } = splitFileName(file.name || '')
+                const normalizedType = normalizeDroppedFileType(file.name || '', file.type || '', force)
                 const fileObj = {
-                    name: file.name.substring(0, typeIndex),
+                    name,
                     size: file.size,
-                    type: file.type,
-                    extension: file.name.substring(typeIndex + 1),
+                    type: normalizedType,
+                    extension,
                     path: filePath,
                 }
-                const extension = fileObj.extension.toLowerCase()
-                if (['slk', 'silk'].includes(extension)) {
-                    fileObj.type = 'audio/silk'
-                }
-                if (['amr'].includes(extension)) {
-                    fileObj.type = 'audio/amr'
-                }
-                if (['psd', 'svg'].includes(extension)) {
-                    fileObj.type = ''
-                }
-                if (force) fileObj.type = ''
 
                 const isImage = isImageFile(fileObj)
-                const isVideo = isVideoFile(fileObj)
                 const isAudio = isAudioFile(fileObj)
-                const generatedObjectUrl = !filePath && (isImage || isVideo || isAudio)
+
+                if (
+                    filePath &&
+                    !isImage &&
+                    this.files.some((existing) => existing.path === filePath && (existing.type || '') === fileObj.type)
+                ) {
+                    continue
+                }
+
+                const generatedObjectUrl = !filePath && (isImage || isAudio)
                 const fileURL = filePath || (generatedObjectUrl ? URL.createObjectURL(file) : '')
                 fileObj.localUrl = fileURL
 
                 // File 本身就是惰性 Blob。仅图片和音频在发送阶段需要读取内容；
                 // 普通文件与视频走路径上传，避免添加附件时把大文件完整读入渲染进程。
                 if (isImage || isAudio) fileObj.blob = file
+                if (generatedObjectUrl) this.registerAttachedObjectUrl(fileURL)
+                this.files.push(fileObj)
+            }
 
-                if (isImage) {
-                    if (generatedObjectUrl) this.registerAttachedObjectUrl(fileURL)
-                    this.files.push(fileObj)
-                    this.imageFiles.push(fileURL)
-                } else if (isVideo) {
-                    this.resetMediaFile()
-                    if (generatedObjectUrl) this.registerAttachedObjectUrl(fileURL)
-                    this.files = [fileObj]
-                    this.videoFiles.push(fileURL)
-                    this.lifecycleScope.timeout(() => this.onMediaLoad(), 50)
-                    break
-                } else if (isAudio) {
-                    this.resetMediaFile()
-                    if (generatedObjectUrl) this.registerAttachedObjectUrl(fileURL)
-                    this.files = [fileObj]
-                    this.videoFiles.push(fileURL)
-                    this.lifecycleScope.timeout(() => this.onMediaLoad(), 50)
-                    break
-                } else {
-                    this.resetMediaFile()
-                    this.files = [fileObj]
-                    this.setMessageText(file.name)
-                    break
-                }
+            if (skippedDirs.length) {
+                this.$message.warning(`暂不支持直接发送文件夹，已跳过：${skippedDirs.join('、')}`)
             }
 
             this.lifecycleScope.timeout(() => {
@@ -2526,20 +2479,19 @@ export default {
             const blobFile = await fetch(GifURL).then((res) => res.blob())
             if (this._isBeingDestroyed || this._isDestroyed) return
             const fileURL = this.registerAttachedObjectUrl(URL.createObjectURL(blobFile))
-            const typeIndex = GifURL.lastIndexOf('.')
+            const { name, extension } = splitFileName(GifURL)
 
             const fileObj = {
                 blob: blobFile,
-                name: GifURL.substring(0, typeIndex),
+                name,
                 size: blobFile.size,
                 type: blobFile.type,
-                extension: GifURL.substring(typeIndex + 1),
+                extension,
                 localUrl: fileURL,
                 path: GifURL,
             }
 
             this.files.push(fileObj)
-            this.imageFiles.push(fileURL)
             this.lifecycleScope.timeout(() => {
                 this.fileDialog = false
                 this.focusTextarea()
@@ -3242,13 +3194,6 @@ export default {
     }
 }
 
-.vac-media-container {
-    position: absolute;
-    max-width: 50%;
-    left: 16px;
-    top: 18px;
-}
-
 .vac-attached-images-bar {
     display: flex;
     align-items: center;
@@ -3318,93 +3263,68 @@ export default {
     }
 }
 
-.vac-attached-image-item:hover .vac-attached-image-remove {
+.vac-attached-image-item:hover .vac-attached-image-remove,
+.vac-attached-file-item:hover .vac-attached-image-remove {
     opacity: 1;
 }
 
-.vac-multi-images-preview {
-    display: none;
-}
-
-.vac-media-file {
-    display: flex;
-    justify-content: center;
-    flex-direction: column;
-    min-height: 30px;
-
-    img {
-        border-radius: 15px;
-        width: 100%;
-        max-width: 150px;
-        max-height: 100%;
-    }
-
-    video {
-        border-radius: 15px;
-        width: 100%;
-        max-width: 250px;
-        max-height: 100%;
-    }
-}
-
-.vac-icon-media {
-    position: absolute;
-    top: 6px;
-    left: 6px;
-    z-index: 10;
-
-    svg {
-        height: 20px;
-        width: 20px;
-        border-radius: 50%;
-    }
-
-    &:before {
-        content: ' ';
-        position: absolute;
-        width: 100%;
-        height: 100%;
-        background: rgba(0, 0, 0, 0.5);
-        border-radius: 50%;
-        z-index: -1;
-    }
-}
-
-.vac-file-container {
+.vac-attached-file-item {
+    position: relative;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
-    width: calc(100% - 115px);
-    height: 20px;
-    padding: 12px 0;
-    box-sizing: content-box;
+    gap: 8px;
+    width: 172px;
+    height: 72px;
+    padding: 8px 10px;
+    box-sizing: border-box;
+    border-radius: 8px;
     background: var(--chat-bg-color-input);
-    border: var(--chat-border-style-input);
-    border-radius: 20px;
+    border: 1px solid var(--chat-border-style-color, rgba(0, 0, 0, 0.1));
+    color: var(--chat-color, #333);
 }
 
-.vac-file-container-edit {
-    width: calc(100% - 150px);
-}
-
-.vac-file-message-room {
-    max-width: 300px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.vac-icon-file-room {
+.vac-attached-file-icon {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
     display: flex;
-    margin: 0 8px 0 15px;
-}
-
-.vac-icon-remove {
-    margin: 0 8px;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.85;
 
     svg {
-        height: 18px;
-        width: 18px;
+        width: 22px;
+        height: 22px;
+        fill: var(--chat-color, #333);
     }
+}
+
+.vac-attached-file-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+}
+
+.vac-attached-file-name {
+    font-size: 12px;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    word-break: break-all;
+}
+
+.vac-attached-file-size {
+    font-size: 11px;
+    line-height: 1.2;
+    color: var(--chat-color-timestamp, #888);
+    white-space: nowrap;
 }
 
 .vac-send-disabled,
@@ -3462,28 +3382,8 @@ export default {
         }
     }
 
-    .vac-media-container {
-        top: 10px;
-        left: 10px;
-    }
-
-    .vac-media-file {
-        img,
-        video {
-            transform: scale(0.97);
-        }
-    }
-
     .vac-room-footer {
         width: 100%;
-    }
-
-    .vac-file-container {
-        padding: 7px 0;
-
-        .icon-file {
-            margin-left: 10px;
-        }
     }
 
     .vac-icon-scroll {

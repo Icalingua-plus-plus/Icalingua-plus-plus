@@ -136,6 +136,7 @@ let bot: Client
 let storage: StorageProvider
 let loginForm: LoginForm
 let loginError: boolean = false
+let uploadProgressSeq = 0
 let _sendPrivateMsg: {
     (user_id: number, message: Sendable, auto_escape?: boolean): Promise<Ret<{ message_id: string }>>
 }
@@ -1671,24 +1672,22 @@ const adapter: OicqAdapter = {
         }
         if (!room) room = await storage.getRoom(roomId)
         if (!roomId) roomId = room.roomId
-        if (file && typeof file.type === 'string' && !file.type.includes('image') && !file.type.startsWith('audio')) {
+        if (file && (!file.type || (!file.type.includes('image') && !file.type.startsWith('audio')))) {
             const uiProgress = ui.notifyProgress(
-                'uploadFile-' + file.path,
+                `uploadFile-${++uploadProgressSeq}-${file.path}`,
                 `正在上传文件 ${file.path.split('/').pop().split('\\').pop()}`,
             )
-            //群文件
-            if (roomId > 0) {
-                bot.sendFile(roomId, file.path, undefined, (v) => uiProgress.value(Number(v))).then(async (data) => {
+            ui.message('文件上传中')
+            try {
+                //群文件
+                if (roomId > 0) {
+                    const data = await bot.sendFile(roomId, file.path, undefined, (v) => uiProgress.value(Number(v)))
                     if (data.error) {
                         ui.notifyError({ title: '文件上传失败', message: data.error.message })
-                        ui.closeLoading()
-                        uiProgress.close()
                         return
                     }
                     ui.messageSuccess('文件上传成功')
                     if (!recentPrivateMessageDeduplicator.claim(data.data.message_id)) {
-                        ui.closeLoading()
-                        uiProgress.close()
                         return
                     }
                     const message: Message = {
@@ -1718,23 +1717,16 @@ const adapter: OicqAdapter = {
                     lastReceivedMessageInfo.id++
                     ui.addMessage(roomId, message)
                     storage.addMessage(roomId, message)
-                    ui.closeLoading()
-                    uiProgress.close()
-                })
-            } else {
-                const gfs = bot.acquireGfs(-roomId)
-                gfs.upload(file.path, undefined, undefined, (v) => uiProgress.value(Number(v)))
-                    .then(() => {
-                        ui.closeLoading()
-                        uiProgress.close()
-                    })
-                    .catch((e) => {
-                        ui.messageError(e.message + '(' + e.code + ')')
-                        ui.closeLoading()
-                        uiProgress.close()
-                    })
+                } else {
+                    const gfs = bot.acquireGfs(-roomId)
+                    await gfs.upload(file.path, undefined, undefined, (v) => uiProgress.value(Number(v)))
+                }
+            } catch (e) {
+                ui.messageError(e.message + '(' + e.code + ')')
+            } finally {
+                ui.closeLoading()
+                uiProgress.close()
             }
-            ui.message('文件上传中')
             return
         }
 

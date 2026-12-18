@@ -390,7 +390,7 @@ import getAvatarUrl from '../../utils/getAvatarUrl'
 import createRoom from '../../utils/createRoom'
 import removeGroupNameEmotes from '../../utils/removeGroupNameEmotes'
 import groupMemberCache from '../utils/groupMemberCache'
-import { processFiles } from '../utils/processFiles'
+import { buildChooseFileTypeTitle, buildSendMessagePayloads } from '../utils/processFiles'
 import { createRendererLifecycleScope } from '../utils/rendererLifecycleScope'
 import { shouldCountChatGroupUnread } from '../utils/chatGroupUnread'
 import { isRoomBlocked, isRoomInGroupAssistant, isRoomMuted } from '../../utils/notificationMode'
@@ -591,7 +591,7 @@ export default {
                 this.navForwardStack = []
                 if (this.$refs.room.messageReply || this.$refs.room.editAndResend || this.$refs.room.message)
                     this.$refs.room.resetMessage()
-                else if (this.$refs.room.file) this.$refs.room.resetMediaFile()
+                else if (this.$refs.room.files && this.$refs.room.files.length) this.$refs.room.resetMediaFile()
                 else if (this.$refs.room.showForwardPanel) this.$refs.room.closeForwardPanel()
                 else {
                     this.closeRoom()
@@ -1260,22 +1260,25 @@ Chromium ${process.versions.chrome}`
             if (this.isInMiddle && roomId === this.selectedRoomId) await this.returnToLatest()
             this.loading = true
 
-            const hasImages = (files || []).some((file) => file.type.includes('image'))
+            const hasImages = (files || []).some((file) => (file.type || '').includes('image'))
             const compressImages = hasImages ? (await ipc.getSettings()).compressImages : false
-            const processed = await processFiles(files || [], (msg) => this.$message.warning(msg), compressImages)
-            const media = [...(extraMedia || []), ...processed.media]
-
-            if (resend) ipc.deleteMessage(roomId, resend)
-            ipc.sendMessage({
+            const payloads = await buildSendMessagePayloads({
                 content,
                 roomId,
-                file: processed.file,
-                replyMessage,
                 room,
-                media,
+                files,
+                extraMedia,
+                replyMessage,
                 sticker,
                 messageType,
+                warnLargeFile: (msg) => this.$message.warning(msg),
+                compressImages,
             })
+
+            if (resend) ipc.deleteMessage(roomId, resend)
+            for (const payload of payloads) {
+                ipc.sendMessage(payload)
+            }
         },
         clearLastUnreadCount() {
             this.lastUnreadCount = 0
@@ -1921,16 +1924,20 @@ Chromium ${process.versions.chrome}`
             }
         },
         chooseFileType(type) {
-            this.chooseFileTypeShown = false
-            this.$refs.room.onFileChange(this.tempFile, type === 'file')
+            const files = this.tempFile
             this.tempFile = null
+            this.chooseFileTypeShown = false
+            if (files && files.length) {
+                this.$refs.room.onFileChange(files, type === 'file')
+            }
         },
-        async openChooseFileType(file) {
-            if (!file) return
-            if ((await ipc.getSettings()).disableChooseFileType) return this.$refs.room.onFileChange(file)
+        async openChooseFileType(files) {
+            const list = Array.from(files || [])
+            if (!list.length) return
+            if ((await ipc.getSettings()).disableChooseFileType) return this.$refs.room.onFileChange(list)
+            this.tempFile = list
+            this.tempFileName = buildChooseFileTypeTitle(list)
             this.chooseFileTypeShown = true
-            this.tempFile = file
-            this.tempFileName = '选择文件 ' + file[0].name + ' 的发送方式'
         },
         selectChatGroup(group) {
             if (this.selectedChatGroup === group) {

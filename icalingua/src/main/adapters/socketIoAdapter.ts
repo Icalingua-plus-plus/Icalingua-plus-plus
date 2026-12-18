@@ -579,6 +579,8 @@ type BridgeUploadResponse = {
     uploaded: number[]
 }
 
+let uploadProgressSeq = 0
+
 const uploadFileToBridge = async (
     filePath: string,
     fileName = path.basename(filePath),
@@ -1292,7 +1294,10 @@ const adapter: Adapter = {
             return
         } else if (data.file) {
             const fileName = data.file.path.split('\\').pop().split('/').pop()
-            const progress = ui.notifyProgress('uploadFile-' + data.file.path, '正在上传到 bridge: ' + fileName)
+            const progress = ui.notifyProgress(
+                `uploadFile-${++uploadProgressSeq}-${data.file.path}`,
+                '正在上传到 bridge: ' + fileName,
+            )
             try {
                 data.file.path = await uploadFileToBridge(data.file.path, fileName, (value) => progress.value(value))
             } catch (e) {

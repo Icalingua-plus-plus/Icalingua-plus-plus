@@ -40,6 +40,7 @@ import type { ForwardResId } from '../utils/forwardMessages'
 import { safeFavoriteUrl } from '../../utils/favoriteImageLink'
 
 let adapter: Adapter
+let fileUploadQueue: Promise<void> = Promise.resolve()
 if (getConfig().adapter === 'oicq') adapter = oicqAdapter
 else if (getConfig().adapter === 'socketIo') adapter = socketIoAdapter
 else if (getConfig().adapter === 'readOnly') adapter = readOnlyAdapter
@@ -307,7 +308,26 @@ ipcMain.handle('getFriendsAndGroups', async () => {
     return { groups, friends, friendsFallback }
 })
 ipcMain.on('sendMessage', async (_, data) => {
+    const isOrdinaryFileUpload = Boolean(
+        data.file && (!data.file.type || (!data.file.type.includes('image') && !data.file.type.startsWith('audio'))),
+    )
+
+    if (isOrdinaryFileUpload) {
+        // 普通文件（含视频）按添加顺序串行上传，且不消耗 @ 缓存或对文件名做空格改写。
+        data.at = []
+        fileUploadQueue = fileUploadQueue.then(async () => {
+            try {
+                await sendMessage(data)
+            } catch (e) {
+                console.error(e)
+                errorHandler(e, true)
+            }
+        })
+        return
+    }
+
     data.at = atCache.get()
+    atCache.clear()
     if (getConfig().usePanguJsSend) {
         data.content = spacingSendMessage(data.content, data.at)
     }
@@ -340,7 +360,6 @@ ipcMain.on('sendMessage', async (_, data) => {
         }
     }
     sendMessage(data)
-    atCache.clear()
 })
 ipcMain.on('deleteMessage', (_, roomId: number, messageId: string) => deleteMessage(roomId, messageId))
 ipcMain.handle('removeMessages', async (_, roomId: number, messageIds: (string | number)[]) => {
