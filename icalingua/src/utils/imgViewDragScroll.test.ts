@@ -376,3 +376,179 @@ test('dragscroll ignores non-left clicks and when canPan is false', () => {
         env.cleanup()
     }
 })
+
+test('dragscroll rebases stale virtual client coordinates after pointer lock release without mouse move', () => {
+    const env = setupMockEnv({ pointerLockSupported: true })
+    try {
+        env.el.requestPointerLockImpl = () => {
+            env.doc.pointerLockElement = env.el
+            env.doc.dispatch('pointerlockchange')
+            return Promise.resolve()
+        }
+
+        const pans: Array<{ x: number; y: number }> = []
+        const drag = createImageViewerDragScroll({
+            el: env.el,
+            canPan: () => true,
+            onPan: (x: number, y: number) => {
+                pans.push({ x, y })
+                return { x, y }
+            },
+            isInteractiveTarget: () => false,
+        })
+
+        // 首次拖动：锁定期间向右累计 +200px
+        env.el.dispatch('pointerdown', { pointerType: 'mouse', button: 0, clientX: 400, clientY: 300 })
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 410, clientY: 300 })
+        env.doc.dispatch('mousemove', { movementX: 190, movementY: 0, clientX: 600, clientY: 300 })
+        env.doc.dispatch('pointerup', { pointerType: 'mouse' })
+        pans.length = 0
+
+        // 松开后不移动鼠标直接再次按下：pointerdown 携带幽灵坐标 (600, 300)，首条 pointermove 回到真实坐标 (401, 300)
+        env.el.dispatch('pointerdown', { pointerType: 'mouse', button: 0, clientX: 600, clientY: 300 })
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 401, clientY: 300 })
+        assert.equal(pans.length, 0)
+        assert.equal(drag.isDragging(), false)
+
+        // 继续拖到 (410, 300)，只应产生 +9px 位移，而不是跳回 -199px
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 410, clientY: 300 })
+        assert.deepEqual(pans, [{ x: 9, y: 0 }])
+
+        drag.destroy()
+    } finally {
+        env.cleanup()
+    }
+})
+
+test('dragscroll keeps rebase armed across an in-place click after pointer lock release', () => {
+    const env = setupMockEnv({ pointerLockSupported: true })
+    try {
+        env.el.requestPointerLockImpl = () => {
+            env.doc.pointerLockElement = env.el
+            env.doc.dispatch('pointerlockchange')
+            return Promise.resolve()
+        }
+
+        const pans: Array<{ x: number; y: number }> = []
+        const drag = createImageViewerDragScroll({
+            el: env.el,
+            canPan: () => true,
+            onPan: (x: number, y: number) => {
+                pans.push({ x, y })
+                return { x, y }
+            },
+            isInteractiveTarget: () => false,
+        })
+
+        // 首次锁定拖动 +200px
+        env.el.dispatch('pointerdown', { pointerType: 'mouse', button: 0, clientX: 400, clientY: 300 })
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 410, clientY: 300 })
+        env.doc.dispatch('mousemove', { movementX: 190, movementY: 0, clientX: 600, clientY: 300 })
+        env.doc.dispatch('pointerup', { pointerType: 'mouse' })
+
+        // 不移动鼠标原地单击一次（期间没有任何 pointermove）
+        env.el.dispatch('pointerdown', { pointerType: 'mouse', button: 0, clientX: 600, clientY: 300 })
+        env.doc.dispatch('pointerup', { pointerType: 'mouse' })
+        pans.length = 0
+
+        // 再次按下拖动，仍应重校准基线而不跳回
+        env.el.dispatch('pointerdown', { pointerType: 'mouse', button: 0, clientX: 600, clientY: 300 })
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 401, clientY: 300 })
+        assert.equal(pans.length, 0)
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 411, clientY: 300 })
+        assert.deepEqual(pans, [{ x: 10, y: 0 }])
+
+        drag.destroy()
+    } finally {
+        env.cleanup()
+    }
+})
+
+test('dragscroll drops ghost rebound delta on the first mousemove after re-entering pointer lock', () => {
+    const env = setupMockEnv({ pointerLockSupported: true })
+    try {
+        env.el.requestPointerLockImpl = () => {
+            env.doc.pointerLockElement = env.el
+            env.doc.dispatch('pointerlockchange')
+            return Promise.resolve()
+        }
+
+        const pans: Array<{ x: number; y: number }> = []
+        const drag = createImageViewerDragScroll({
+            el: env.el,
+            canPan: () => true,
+            onPan: (x: number, y: number) => {
+                pans.push({ x, y })
+                return { x, y }
+            },
+            isInteractiveTarget: () => false,
+        })
+
+        // 首次锁定拖动：锁定后累计 +200px
+        env.el.dispatch('pointerdown', { pointerType: 'mouse', button: 0, clientX: 400, clientY: 300 })
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 410, clientY: 300 })
+        env.doc.dispatch('mousemove', { movementX: 200, movementY: 0, clientX: 610, clientY: 300 })
+        env.doc.dispatch('pointerup', { pointerType: 'mouse' })
+        pans.length = 0
+
+        // 再次拖动并重锁：先同步一次未锁定坐标，再触发进入锁定
+        env.el.dispatch('pointerdown', { pointerType: 'mouse', button: 0, clientX: 610, clientY: 300 })
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 400, clientY: 300 })
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 406, clientY: 300 })
+        assert.equal(drag.hasPointerLock(), true)
+
+        // 重锁首帧携带 -200px 幽灵反跳，应被滤除
+        env.doc.dispatch('mousemove', { movementX: -200, movementY: 0 })
+        // 后续正常移动应正常累加
+        env.doc.dispatch('mousemove', { movementX: 12, movementY: 0 })
+        assert.deepEqual(pans, [
+            { x: 6, y: 0 },
+            { x: 12, y: 0 },
+        ])
+
+        drag.destroy()
+    } finally {
+        env.cleanup()
+    }
+})
+
+test('dragscroll does not drop first drag frame when mouse moved while unlocked', () => {
+    const env = setupMockEnv({ pointerLockSupported: true })
+    try {
+        env.el.requestPointerLockImpl = () => {
+            env.doc.pointerLockElement = env.el
+            env.doc.dispatch('pointerlockchange')
+            return Promise.resolve()
+        }
+
+        const pans: Array<{ x: number; y: number }> = []
+        const drag = createImageViewerDragScroll({
+            el: env.el,
+            canPan: () => true,
+            onPan: (x: number, y: number) => {
+                pans.push({ x, y })
+                return { x, y }
+            },
+            isInteractiveTarget: () => false,
+        })
+
+        // 首次锁定拖动 +200px 并松开
+        env.el.dispatch('pointerdown', { pointerType: 'mouse', button: 0, clientX: 400, clientY: 300 })
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 410, clientY: 300 })
+        env.doc.dispatch('mousemove', { movementX: 190, movementY: 0, clientX: 600, clientY: 300 })
+        env.doc.dispatch('pointerup', { pointerType: 'mouse' })
+        pans.length = 0
+
+        // 未锁定状态下移动过鼠标（坐标已由 Wayland 刷新同步）
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 0, clientX: 420, clientY: 300 })
+
+        // 再次按下拖动：首帧应直接生效不丢帧
+        env.el.dispatch('pointerdown', { pointerType: 'mouse', button: 0, clientX: 420, clientY: 300 })
+        env.doc.dispatch('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 430, clientY: 300 })
+        assert.deepEqual(pans, [{ x: 10, y: 0 }])
+
+        drag.destroy()
+    } finally {
+        env.cleanup()
+    }
+})

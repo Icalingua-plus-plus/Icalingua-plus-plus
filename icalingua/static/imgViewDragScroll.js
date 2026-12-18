@@ -151,6 +151,9 @@
             preventClick: false,
             usesPointerEvents: true,
             hadPointerLock: false,
+            lockedDeltaX: 0,
+            lockedDeltaY: 0,
+            justEnteredPointerLock: false,
             totalMovement: 0,
             pendingMovementX: 0,
             pendingMovementY: 0,
@@ -168,6 +171,42 @@
 
         let active = false
         let destroyed = false
+        // Chromium Ozone/Wayland 解锁后若未移动鼠标，下次 pointerdown 可能仍带上次锁定期间累计的虚拟坐标；
+        // 因此持久记录待重校准状态，直到真正收到未锁定的鼠标移动事件并完成基线同步后再清除
+        let needsClientRebaseAfterUnlock = false
+        let waitingPostUnlockMove = false
+        let lastLockedDeltaX = 0
+        let lastLockedDeltaY = 0
+
+        function onPostUnlockMove(event) {
+            if (active || pointerLock.currentElement() === state.el) return
+            if (event && event.type === 'pointermove' && event.pointerType !== 'mouse') return
+            needsClientRebaseAfterUnlock = false
+            lastLockedDeltaX = 0
+            lastLockedDeltaY = 0
+            disarmPostUnlockRebase()
+        }
+
+        function armPostUnlockRebase() {
+            needsClientRebaseAfterUnlock = true
+            if (waitingPostUnlockMove) return
+            waitingPostUnlockMove = true
+            document.addEventListener('pointermove', onPostUnlockMove, { passive: true })
+            document.addEventListener('mousemove', onPostUnlockMove, { passive: true })
+        }
+
+        function disarmPostUnlockRebase() {
+            if (!waitingPostUnlockMove) return
+            waitingPostUnlockMove = false
+            document.removeEventListener('pointermove', onPostUnlockMove)
+            document.removeEventListener('mousemove', onPostUnlockMove)
+        }
+
+        function markPointerLockEntered() {
+            if (state.hadPointerLock) return
+            state.hadPointerLock = true
+            state.justEnteredPointerLock = true
+        }
 
         function stopInertia() {
             if (state.rafId === null) return
@@ -209,7 +248,7 @@
                     return
                 }
                 if (pointerLock.currentElement() === state.el) {
-                    state.hadPointerLock = true
+                    markPointerLockEntered()
                 }
             })
         }
@@ -304,6 +343,7 @@
             if (!active) return
 
             const wasDragging = state.dragging
+            const wasPointerLocked = state.hadPointerLock || pointerLock.currentElement() === state.el
             active = false
             removeDocumentListeners()
             state.dragging = false
@@ -315,10 +355,21 @@
                 notifyDragStateChange(false)
             }
 
+            if (wasPointerLocked && (state.lockedDeltaX !== 0 || state.lockedDeltaY !== 0)) {
+                lastLockedDeltaX = state.lockedDeltaX
+                lastLockedDeltaY = state.lockedDeltaY
+            }
+
             if (pointerLock.currentElement() === state.el) {
                 pointerLock.unlock()
             }
+            if (wasPointerLocked) {
+                armPostUnlockRebase()
+            }
             state.hadPointerLock = false
+            state.lockedDeltaX = 0
+            state.lockedDeltaY = 0
+            state.justEnteredPointerLock = false
 
             if (wasDragging && hasDraggedEnough()) {
                 state.preventClick = true
@@ -334,13 +385,48 @@
             }
         }
 
+        function consumeClientRebase(event) {
+            state.lastClientX = event.clientX
+            state.lastClientY = event.clientY
+            needsClientRebaseAfterUnlock = false
+            disarmPostUnlockRebase()
+            return null
+        }
+
         function readMouseMovement(event, isPointerLocked) {
-            const movement = isPointerLocked
-                ? { x: event.movementX || 0, y: event.movementY || 0 }
-                : {
-                      x: event.clientX - state.lastClientX,
-                      y: event.clientY - state.lastClientY,
-                  }
+            if (isPointerLocked) {
+                const movement = { x: event.movementX || 0, y: event.movementY || 0 }
+                state.lastClientX = event.clientX
+                state.lastClientY = event.clientY
+
+                if (state.justEnteredPointerLock) {
+                    state.justEnteredPointerLock = false
+                    const prevDist = Math.hypot(lastLockedDeltaX, lastLockedDeltaY)
+                    const isGhostRebound =
+                        prevDist > 12 &&
+                        Math.hypot(movement.x + lastLockedDeltaX, movement.y + lastLockedDeltaY) <=
+                            Math.max(24, prevDist * 0.25)
+                    lastLockedDeltaX = 0
+                    lastLockedDeltaY = 0
+                    // 部分 Wayland/Chromium 合成器会在重锁首帧吐出抵消上次净位移的补偿增量，直接丢弃
+                    if (isGhostRebound) {
+                        return null
+                    }
+                }
+
+                state.lockedDeltaX += movement.x
+                state.lockedDeltaY += movement.y
+                return movement
+            }
+
+            if (needsClientRebaseAfterUnlock) {
+                return consumeClientRebase(event)
+            }
+
+            const movement = {
+                x: event.clientX - state.lastClientX,
+                y: event.clientY - state.lastClientY,
+            }
 
             state.lastClientX = event.clientX
             state.lastClientY = event.clientY
@@ -348,6 +434,10 @@
         }
 
         function readPointerMovement(event) {
+            if (needsClientRebaseAfterUnlock) {
+                return consumeClientRebase(event)
+            }
+
             const movement = {
                 x: event.clientX - state.lastClientX,
                 y: event.clientY - state.lastClientY,
@@ -367,12 +457,15 @@
                 return
             }
 
-            moveActiveState(readPointerMovement(event), event)
+            const movement = readPointerMovement(event)
+            if (movement === null) return
+            moveActiveState(movement, event)
         }
 
         function onDocumentMouseMove(event) {
             if (!active) return
-            const isPointerLocked = pointerLock.currentElement() === state.el
+            // 仅在本次拖拽已激活后才信任 pointerLockElement，避免上一次异步 exitPointerLock 未完导致误判
+            const isPointerLocked = state.dragging && pointerLock.currentElement() === state.el
 
             // 未进入 pointer lock 时由 pointermove 接管（支持 pointer 事件的平台），避免双倍位移
             if (state.usesPointerEvents && !isPointerLocked) return
@@ -382,7 +475,9 @@
                 return
             }
 
-            moveActiveState(readMouseMovement(event, isPointerLocked), event)
+            const movement = readMouseMovement(event, isPointerLocked)
+            if (movement === null) return
+            moveActiveState(movement, event)
         }
 
         function onDocumentMouseUp() {
@@ -403,7 +498,7 @@
             if (!active) return
             const current = pointerLock.currentElement()
             if (current === state.el) {
-                state.hadPointerLock = true
+                markPointerLockEntered()
                 return
             }
             if (state.hadPointerLock) {
@@ -441,7 +536,10 @@
             state.preventClick = false
             state.dragging = false
             state.usesPointerEvents = usesPointerEvents
-            state.hadPointerLock = pointerLock.currentElement() === state.el
+            state.hadPointerLock = false
+            state.lockedDeltaX = 0
+            state.lockedDeltaY = 0
+            state.justEnteredPointerLock = false
             state.totalMovement = 0
             state.pendingMovementX = 0
             state.pendingMovementY = 0
@@ -499,6 +597,7 @@
                 if (destroyed) return
                 destroyed = true
                 finishDrag(false)
+                disarmPostUnlockRebase()
                 stopInertia()
                 clearClickReset()
                 el.removeEventListener('pointerdown', onPointerDown)
