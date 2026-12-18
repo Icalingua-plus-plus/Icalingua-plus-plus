@@ -28,6 +28,7 @@
         :linkify="linkify"
         :forward-res-id="resId"
         :usePanguJsRecv="usePanguJsRecv"
+        :can-load-image-history="false"
         @download-image="downloadImage"
         @open-file="openImage"
         @open-forward="openForward"

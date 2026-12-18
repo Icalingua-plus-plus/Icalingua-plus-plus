@@ -35,6 +35,7 @@
             :account="account"
             :username="username"
             :usePanguJsRecv="usePanguJsRecv"
+            :can-load-image-history="false"
             @fetch-messages="loadMoreMessages"
             @download-image="downloadImage"
             @open-file="openImage"

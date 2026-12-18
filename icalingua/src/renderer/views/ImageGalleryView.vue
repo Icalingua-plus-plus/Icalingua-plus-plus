@@ -80,6 +80,7 @@ import {
     matchesGalleryMode,
     shouldUseMessageImageThumbnail,
 } from '../utils/imageVisualKind'
+import { createGalleryViewerHistoryContext } from '../../utils/imageViewerHistory'
 import { getNextMessagePage } from '../utils/messageOrder'
 import { extractNtPicParams, toQqImageOriginalUrl, toQqImageThumbnailUrl } from '../utils/qqImageUrl'
 import { createRendererLifecycleScope } from '../utils/rendererLifecycleScope'
@@ -290,8 +291,14 @@ export default {
         openImage(img) {
             // 即使在「全部」视图下，打开大图查看器时也只翻阅同类型（图片/表情）
             const { targetUrl, urlList } = buildGalleryViewerImageList(this.filteredImages, img)
+            const historyContext = createGalleryViewerHistoryContext(this.roomId, {
+                isSticker: img.isSticker,
+                nextPage: this.nextPage,
+                endTime: this.endTime,
+                noMore: this.noMore,
+            })
             // 调用 openImage IPC
-            ipcRenderer.send('openImage', targetUrl, false, urlList)
+            ipcRenderer.send('openImage', targetUrl, false, urlList, historyContext)
         },
         getDisplayImageUrl(img) {
             if (img.loadFailed) return IMAGE_LOAD_FAILED_PLACEHOLDER

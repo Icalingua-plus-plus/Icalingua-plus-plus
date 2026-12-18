@@ -371,10 +371,13 @@ ipcMain.handle('fetchMessage', (_, { roomId, options }: { roomId: number; option
     !options?.before && !options?.after && getConfig().fetchHistoryOnChatOpen && fetchLatestHistory(roomId)
     return adapter.fetchMessages(roomId, options || {})
 })
+export const fetchImageMessages = (roomId: number, pagination: MessagePagination, endTime?: number) =>
+    adapter.fetchImageMessages(roomId, pagination, endTime)
+
 ipcMain.handle(
     'fetchImageMessages',
     (_, { roomId, pagination, endTime }: { roomId: number; pagination: MessagePagination; endTime?: number }) => {
-        return adapter.fetchImageMessages(roomId, pagination, endTime)
+        return fetchImageMessages(roomId, pagination, endTime)
     },
 )
 ipcMain.handle(

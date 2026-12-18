@@ -584,6 +584,7 @@ import {
     splitFileName,
 } from '../../../../utils/processFiles'
 import { buildRoomViewerImageList } from '../../../../utils/imageVisualKind'
+import { createRoomViewerHistoryContext } from '../../../../../utils/imageViewerHistory'
 import { toQqImageOriginalUrl } from '../../../../utils/qqImageUrl'
 import { playMessageDissolve } from '../../../../utils/messageDissolveEffect'
 import { compareMessageOrder, messageIdKey } from '../../../../utils/messageOrder'
@@ -668,6 +669,7 @@ export default {
         pendingMessagesCount: { type: Number, required: false, default: 0 },
         standalone: { type: Boolean, default: false },
         windowDragEnabled: { type: Boolean, default: false },
+        canLoadImageHistory: { type: Boolean, default: true },
     },
     data() {
         return {
@@ -2869,7 +2871,19 @@ export default {
                 messageId,
                 imageIndex,
             })
-            ipcRenderer.send('openImage', targetUrl, false, urlList)
+            const numericRoomId = Number(this.roomId)
+            const historyContext =
+                this.canLoadImageHistory &&
+                !this.forwardResId &&
+                Number.isSafeInteger(numericRoomId) &&
+                numericRoomId !== 0
+                    ? createRoomViewerHistoryContext(numericRoomId, messages, {
+                          url: originalUrl,
+                          messageId,
+                          imageIndex,
+                      })
+                    : null
+            ipcRenderer.send('openImage', targetUrl, false, urlList, historyContext)
         },
     },
 }

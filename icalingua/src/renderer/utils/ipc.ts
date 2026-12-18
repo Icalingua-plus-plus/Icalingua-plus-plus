@@ -22,6 +22,7 @@ import { ipcRenderer, webUtils } from 'electron'
 import { FakeMessage, FriendInfo, GroupInfo, MemberInfo } from 'oicq-icalingua-plus-plus'
 import SpecialFeature from '@icalingua/types/SpecialFeature'
 import DatabaseUpgradeProgress from '@icalingua/types/DatabaseUpgradeProgress'
+import type { ImageViewerHistoryContext } from '../../utils/imageViewerHistory'
 
 type SettingsPatch = Omit<Partial<AllConfig>, 'account'> & {
     account?: Partial<AllConfig['account']>
@@ -228,8 +229,13 @@ const ipc = {
     download(url: string, out: string, dir?: string) {
         ipcRenderer.send('download', url, out, dir)
     },
-    openImage(url: string, external = false, urlList: string[] = []) {
-        ipcRenderer.send('openImage', url, external, urlList)
+    openImage(
+        url: string,
+        external = false,
+        urlList: string[] = [],
+        historyContext?: ImageViewerHistoryContext | null,
+    ) {
+        ipcRenderer.send('openImage', url, external, urlList, historyContext)
     },
     openVideo(url: string | undefined, messageId?: string | number): Promise<boolean | 'expired'> {
         return ipcRenderer.invoke('openVideo', url, messageId)

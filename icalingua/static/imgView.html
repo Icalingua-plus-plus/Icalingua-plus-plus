@@ -218,6 +218,9 @@
     let currentIndex = 0
     let retriedNtCurrentImage = false
     const preloadedUrls = new Set()
+    let historyMeta = { enabled: false, olderDirection: null, hasMore: false }
+    let pendingHistoryLoad = null
+    let navigatingHistory = false
 
     let centerPxX = null
     let centerPxY = null
@@ -637,32 +640,141 @@
         return -1
     }
 
+    function loadOlderImages() {
+        if (
+            !historyMeta.enabled ||
+            !historyMeta.hasMore ||
+            typeof window.loadOlderViewerImages !== 'function'
+        ) {
+            return Promise.resolve({ urls: [], hasMore: false, reachedScanLimit: false })
+        }
+        if (pendingHistoryLoad) return pendingHistoryLoad
+
+        pendingHistoryLoad = (async () => {
+            try {
+                const res = await window.loadOlderViewerImages()
+                const urls = Array.isArray(res?.urls) ? res.urls : []
+                historyMeta.hasMore = Boolean(res?.hasMore)
+
+                if (urls.length > 0) {
+                    if (historyMeta.olderDirection === 'prev') {
+                        window.imgs.unshift(...urls)
+                        currentIndex += urls.length
+                    } else if (historyMeta.olderDirection === 'next') {
+                        window.imgs.push(...urls)
+                    }
+                    preloadAdjacentImages()
+                }
+                return {
+                    urls,
+                    hasMore: historyMeta.hasMore,
+                    reachedScanLimit: Boolean(res?.reachedScanLimit),
+                    error: Boolean(res?.error),
+                }
+            } catch (e) {
+                console.error('图片查看器加载更早历史失败:', e)
+                return { urls: [], hasMore: historyMeta.hasMore, reachedScanLimit: false, error: true }
+            } finally {
+                pendingHistoryLoad = null
+            }
+        })()
+
+        return pendingHistoryLoad
+    }
+
+    function maybePrefetchOlderImages() {
+        if (!historyMeta.enabled || !historyMeta.hasMore || pendingHistoryLoad) return
+        const idx = resolveCurrentIndex()
+        if (idx < 0) return
+
+        if (historyMeta.olderDirection === 'prev' && idx <= 2) {
+            void loadOlderImages()
+        } else if (historyMeta.olderDirection === 'next' && idx >= window.imgs.length - 3) {
+            void loadOlderImages()
+        }
+    }
+
     function switchToIndex(nextIndex) {
         if (!Array.isArray(window.imgs) || nextIndex < 0 || nextIndex >= window.imgs.length) return
         currentIndex = nextIndex
         url = window.imgs[nextIndex]
         reinit()
         showBar(1500)
+        maybePrefetchOlderImages()
     }
 
-    function previousImg() {
-        if (!window.imgs || !window.imgs.length) return
+    async function previousImg() {
+        if (!window.imgs || !window.imgs.length || navigatingHistory) return
         const index = resolveCurrentIndex()
         if (index > 0) {
             switchToIndex(index - 1)
-        } else {
-            showTips('已经是第一张了')
+            return
         }
+
+        if (historyMeta.enabled && historyMeta.olderDirection === 'prev' && historyMeta.hasMore) {
+            navigatingHistory = true
+            const prevCursor = DRAG.style.cursor
+            DRAG.style.cursor = 'progress'
+            try {
+                const res = await loadOlderImages()
+                const updatedIndex = resolveCurrentIndex()
+                if (updatedIndex > 0) {
+                    switchToIndex(updatedIndex - 1)
+                } else if (res.error) {
+                    showTips('加载更早图片失败')
+                } else if (res.reachedScanLimit) {
+                    showTips('暂未找到更早的图片，可继续尝试')
+                } else {
+                    showTips('已经是第一张了')
+                }
+            } finally {
+                navigatingHistory = false
+                if (DRAG.style.cursor === 'progress') {
+                    DRAG.style.cursor = prevCursor
+                    updateCursor()
+                }
+            }
+            return
+        }
+
+        showTips('已经是第一张了')
     }
 
-    function nextImg() {
-        if (!window.imgs || !window.imgs.length) return
+    async function nextImg() {
+        if (!window.imgs || !window.imgs.length || navigatingHistory) return
         const index = resolveCurrentIndex()
         if (index >= 0 && index < window.imgs.length - 1) {
             switchToIndex(index + 1)
-        } else {
-            showTips('已经是最后一张了')
+            return
         }
+
+        if (historyMeta.enabled && historyMeta.olderDirection === 'next' && historyMeta.hasMore) {
+            navigatingHistory = true
+            const prevCursor = DRAG.style.cursor
+            DRAG.style.cursor = 'progress'
+            try {
+                const res = await loadOlderImages()
+                const updatedIndex = resolveCurrentIndex()
+                if (updatedIndex >= 0 && updatedIndex < window.imgs.length - 1) {
+                    switchToIndex(updatedIndex + 1)
+                } else if (res.error) {
+                    showTips('加载更早图片失败')
+                } else if (res.reachedScanLimit) {
+                    showTips('暂未找到更早的图片，可继续尝试')
+                } else {
+                    showTips('已经是最后一张了')
+                }
+            } finally {
+                navigatingHistory = false
+                if (DRAG.style.cursor === 'progress') {
+                    DRAG.style.cursor = prevCursor
+                    updateCursor()
+                }
+            }
+            return
+        }
+
+        showTips('已经是最后一张了')
     }
 
     function reinit() {
@@ -1072,6 +1184,13 @@
             if (!payload) return
             window.disableTouchPad = Boolean(payload.disableTouchPad)
             applyGalleryNavVisibility(Boolean(payload.enableGalleryNav))
+            historyMeta = payload.history
+                ? {
+                      enabled: Boolean(payload.history.enabled),
+                      olderDirection: payload.history.olderDirection || null,
+                      hasMore: Boolean(payload.history.hasMore),
+                  }
+                : { enabled: false, olderDirection: null, hasMore: false }
 
             if (Array.isArray(payload.imgs) && payload.imgs.length > 0) {
                 window.imgs = payload.imgs.slice()
@@ -1088,6 +1207,7 @@
             if (IMG.complete && IMG.naturalWidth > 0) {
                 preloadAdjacentImages()
             }
+            maybePrefetchOlderImages()
         })
     }
 

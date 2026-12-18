@@ -4,6 +4,7 @@ window.copyImage = (url) => ipcRenderer.send('copyImage', url)
 window.saveSticker = (url) => ipcRenderer.send('saveSticker', url)
 window.downloadImage = (url, saveAs = false) => ipcRenderer.send('downloadImage', url, saveAs)
 window.getNTPicURLbyFileid = (fileId, appid) => ipcRenderer.invoke('getNTPicURLbyFileid', fileId, appid)
+window.loadOlderViewerImages = () => ipcRenderer.invoke('imageViewer:loadOlderImages')
 
 // 在 preload 阶段立即注册初始化监听，避免 did-finish-load 与页面脚本执行之间产生竞态丢包
 let cachedInitPayload = null
