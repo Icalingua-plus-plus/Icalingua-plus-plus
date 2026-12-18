@@ -266,43 +266,8 @@
         }
     }
 
-    function visualSize(size = imageSize()) {
-        const rotated = Math.abs(rotate) % 180 === 90
-        return rotated
-            ? { width: size.height, height: size.width }
-            : { width: size.width, height: size.height }
-    }
-
-    function canPan(size = imageSize()) {
-        if (!IMG.naturalWidth || !IMG.naturalHeight) return false
-        const vp = viewportSize()
-        const vis = visualSize(size)
-        return vis.width > vp.width + 0.5 || vis.height > vp.height + 0.5
-    }
-
-    function clampCenter(cx, cy, size = imageSize()) {
-        const vp = viewportSize()
-        const vis = visualSize(size)
-        let x = cx
-        let y = cy
-
-        if (vis.width <= vp.width + 0.5) {
-            x = vp.width / 2
-        } else {
-            const minX = vp.width - vis.width / 2
-            const maxX = vis.width / 2
-            x = Math.min(maxX, Math.max(minX, x))
-        }
-
-        if (vis.height <= vp.height + 0.5) {
-            y = vp.height / 2
-        } else {
-            const minY = vp.height - vis.height / 2
-            const maxY = vis.height / 2
-            y = Math.min(maxY, Math.max(minY, y))
-        }
-
-        return { x, y }
+    function canPan() {
+        return Boolean(IMG.naturalWidth && IMG.naturalHeight)
     }
 
     function renderPosition(size = imageSize()) {
@@ -311,9 +276,6 @@
             centerPxX = vp.width / 2
             centerPxY = vp.height / 2
         }
-        const clamped = clampCenter(centerPxX, centerPxY, size)
-        centerPxX = clamped.x
-        centerPxY = clamped.y
         IMG.style.left = centerPxX - size.width / 2 + 'px'
         IMG.style.top = centerPxY - size.height / 2 + 'px'
         IMG.style.right = ''
@@ -322,23 +284,20 @@
 
     function applyPan(dx, dy) {
         if (!IMG.naturalWidth || !IMG.naturalHeight) return { x: 0, y: 0 }
+        if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) {
+            return { x: 0, y: 0 }
+        }
         const size = imageSize()
         const vp = viewportSize()
         if (!Number.isFinite(centerPxX) || !Number.isFinite(centerPxY)) {
             centerPxX = vp.width / 2
             centerPxY = vp.height / 2
         }
-        const next = clampCenter(centerPxX + dx, centerPxY + dy, size)
-        const actualX = next.x - centerPxX
-        const actualY = next.y - centerPxY
-        if (Math.abs(actualX) < 1e-4 && Math.abs(actualY) < 1e-4) {
-            return { x: 0, y: 0 }
-        }
-        centerPxX = next.x
-        centerPxY = next.y
+        centerPxX += dx
+        centerPxY += dy
         IMG.style.left = centerPxX - size.width / 2 + 'px'
         IMG.style.top = centerPxY - size.height / 2 + 'px'
-        return { x: actualX, y: actualY }
+        return { x: dx, y: dy }
     }
 
     function applyImageSize() {
@@ -910,9 +869,8 @@
         const nextCenterX = focus.x - (cos * nextLocalX - sin * nextLocalY)
         const nextCenterY = focus.y - (sin * nextLocalX + cos * nextLocalY)
 
-        const clamped = clampCenter(nextCenterX, nextCenterY, newSize)
-        centerPxX = clamped.x
-        centerPxY = clamped.y
+        centerPxX = nextCenterX
+        centerPxY = nextCenterY
         IMG.style.left = centerPxX - newSize.width / 2 + 'px'
         IMG.style.top = centerPxY - newSize.height / 2 + 'px'
     }
