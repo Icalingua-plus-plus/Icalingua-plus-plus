@@ -3079,6 +3079,7 @@ export default {
 
 .vac-textarea {
     height: 20px;
+    min-height: 20px;
     width: 100%;
     max-height: 50vh;
     line-height: 20px;
@@ -3086,7 +3087,7 @@ export default {
     outline: 0;
     resize: none;
     border-radius: 20px;
-    padding: 12px 16px;
+    padding: 12px 16px 12px 12px;
     box-sizing: content-box;
     font-size: 16px;
     background: var(--chat-bg-color-input);
