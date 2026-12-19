@@ -48,13 +48,14 @@ pnpm build                 # Build Bridge (all platforms, recommended)
 pnpm compile               # Deprecated compatibility command (legacy tsc build)
 pnpm compile:win           # Deprecated compatibility command (legacy tsc build)
 pnpm start                 # Run production build
+pnpm keygen                # Generate Ed25519 key pair (node keygen.mjs)
 docker compose up -d       # Deploy with MongoDB
 ```
 
 ## NOTES
 
 - **HTTPS REQUIRED:** Never expose HTTP in production. See `nginx.example.conf`.
-- **Key Generation:** Use [paulmillr.com/ecc/](https://paulmillr.com/ecc/) for Ed25519 pairs. Default test key `207a067892...` is insecure for production.
+- **Key Generation:** Run `pnpm keygen` or `node keygen.mjs` for Ed25519 pairs. Default test key `207a067892...` is insecure for production.
 - **Supported DBs:** SQLite (default), MongoDB, MySQL, PostgreSQL, Redis
 - **Plugins:** Enable via `custom: true`, place compiled JS in `custom/` directory
 - **Multi-instance:** Change `port` in config + container name for multiple accounts

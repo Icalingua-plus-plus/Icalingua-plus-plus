@@ -17,13 +17,17 @@ await build({
     sourcemap: true,
 })
 
-// 复制 static 目录
+// 复制 static 目录和密钥生成脚本
 cpSync('./static', './build/static', { recursive: true })
+cpSync('./keygen.mjs', './build/keygen.mjs')
 
 // 生成精简的 package.json 用于安装 dependencies
 const buildPkg = {
     name: pkg.name,
     version: pkg.version,
+    scripts: {
+        keygen: 'node keygen.mjs',
+    },
     dependencies: pkg.dependencies,
 }
 writeFileSync('./build/package.json', JSON.stringify(buildPkg, null, 2))

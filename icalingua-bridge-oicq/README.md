@@ -29,9 +29,13 @@ nrm use npm
 
 3. 进入目录 icalingua-bridge-oicq 中，运行 `pnpm build` 构建 Bridge（Linux、macOS 和 Windows 使用同一个入口）。原有的 `pnpm compile` 和 `pnpm compile:win` 命令仍可用，但已弃用。
 
-4. 前往[此页面](https://paulmillr.com/ecc/)**点击按钮**生成一组 ECC 密钥对，记录私钥和 **ed** 公钥备用
+4. 在 Bridge 目录下运行以下命令生成一组 Ed25519 密钥对，记录输出的 `pubKey`（公钥）和 `privateKey`（私钥）备用：
 
-    ![ECC 密钥生成页面](https://user-images.githubusercontent.com/72498396/197397311-e07fe4fe-e1f2-4649-87c6-83917a21f88b.png)
+    ```bash
+    pnpm keygen
+    # 或直接运行（无需安装依赖）
+    node keygen.mjs
+    ```
 
     **注意：**
 
@@ -42,8 +46,6 @@ nrm use npm
     **该密钥仅适用于本地环境及测试环境，暴露在公网中是非常危险的。**
 
     **注意配置的密钥仅用于客户端认证，并非用于数据加密！！**
-
-    当然，如果你不信任在线服务，可以使用本地工具生成对应的密钥对。
 
 5. 修改 `config.yaml`，内容如下：
 
@@ -108,9 +110,13 @@ wget https://fastly.jsdelivr.net/gh/Icalingua-plus-plus/Icalingua-plus-plus@deve
 
 #### 修改配置文件
 
-依照上文中的方法，修改公钥即可，然后运行
+运行以下命令生成一组 Ed25519 密钥对（如果本机已有 Node.js 环境，也可直接参考 [常规安装](#常规安装) 第 4 步）：
 
-具体跳转到 [常规安装](#常规安装) 的第 4,5 个步骤
+```bash
+docker run --rm icalinguaplusplus/icalingua-bridge-oicq:latest node build/keygen.mjs
+```
+
+然后参考 [常规安装](#常规安装) 第 5 步，将输出的 `pubKey` 填入 `config.yaml`，并保存 `privateKey` 供客户端连接时使用。
 
 #### 启动
 
