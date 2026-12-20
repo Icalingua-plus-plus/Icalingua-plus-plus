@@ -100,6 +100,7 @@ import ChatGroup from '@icalingua/types/ChatGroup'
 import SpecialFeature from '@icalingua/types/SpecialFeature'
 import formatDuration from '../utils/formatDuration'
 import { deleteUploadedFile, getUploadedFilePath, getUploadedFileName } from '../utils/uploadFileManager'
+import { uploadGroupFileReliable } from '../utils/gfsUpload'
 import { cleanProfileText } from '../utils/cleanProfileText'
 import { inferNotifyMode, normalizeNotifyMode, notifyModeToPriority, priorityToNotifyMode } from '../utils/notifyMode'
 import { encodeAudioBufferToSilk } from '../utils/silkEncode'
@@ -1714,7 +1715,9 @@ const adapter = {
             const filePath = getUploadedFilePath(file.path)
             const fileName = getUploadedFileName(file.path)
             if (!filePath || !fileName) {
-                clients.messageError('文件上传失败：找不到已上传的文件')
+                const errMsg = '文件上传失败：找不到已上传的文件'
+                clients.messageError(errMsg)
+                clients.sendMessageFailed({ roomId, fileHash: file.path, error: errMsg })
                 clients.closeLoading()
                 return
             }
@@ -1724,6 +1727,11 @@ const adapter = {
                     .then(async (data) => {
                         if (data.error) {
                             clients.notifyError({ title: '文件上传失败', message: data.error.message })
+                            clients.sendMessageFailed({
+                                roomId,
+                                fileHash: file.path,
+                                error: data.error.message || '文件上传失败',
+                            })
                             clients.closeLoading()
                             return
                         }
@@ -1757,16 +1765,23 @@ const adapter = {
                         clients.addMessage(roomId, message)
                         storage.addMessage(roomId, message)
                     })
+                    .catch((e) => {
+                        console.error(e)
+                        const errMsg = e?.code !== undefined ? `${e.message}(${e.code})` : String(e?.message || e)
+                        clients.messageError(errMsg)
+                        clients.sendMessageFailed({ roomId, fileHash: file.path, error: errMsg })
+                    })
                     .finally(() => {
                         clients.closeLoading()
                         deleteUploadedFile(file.path)
                     })
             } else {
-                const gfs = bot.acquireGfs(-roomId)
-                gfs.upload(filePath, '/', fileName)
+                uploadGroupFileReliable(bot, -roomId, filePath, '/', fileName)
                     .catch((e) => {
                         console.error(e)
-                        clients.messageError(e.message + '(' + e.code + ')')
+                        const errMsg = e?.code !== undefined ? `${e.message}(${e.code})` : String(e?.message || e)
+                        clients.messageError(errMsg)
+                        clients.sendMessageFailed({ roomId, fileHash: file.path, error: errMsg })
                     })
                     .finally(() => {
                         clients.closeLoading()
@@ -2939,7 +2954,26 @@ const adapter = {
     },
 
     acquireGfs(gin: number) {
-        return bot.acquireGfs(gin)
+        const gfs = bot.acquireGfs(gin)
+        return new Proxy(gfs, {
+            get(target, prop, receiver) {
+                if (prop === 'upload') {
+                    return (
+                        file: string | Buffer | Uint8Array | ArrayBuffer | SharedArrayBuffer,
+                        pid = '/',
+                        name?: string,
+                        callback?: (percentage: string) => void,
+                    ) => {
+                        if (typeof file === 'string') {
+                            return uploadGroupFileReliable(bot, gin, file, pid, name, callback)
+                        }
+                        return target.upload(file, pid, name, callback)
+                    }
+                }
+                const value = Reflect.get(target, prop, receiver)
+                return typeof value === 'function' ? value.bind(target) : value
+            },
+        })
     },
     submitSmsCode(smsCode: string) {
         if (smsCode === 'sendSmsCode') bot.sendSMSCode()
