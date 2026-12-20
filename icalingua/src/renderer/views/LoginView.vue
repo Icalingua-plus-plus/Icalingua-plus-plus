@@ -272,6 +272,7 @@ export default {
                         { label: '9.2.0', value: '63' },
                         { label: '9.2.80', value: '61' },
                         { label: '9.3.50', value: '65' },
+                        { label: '9.3.80', value: '67' },
                     ],
                 },
                 {
@@ -307,6 +308,7 @@ export default {
                         { label: '9.2.0', value: '64' },
                         { label: '9.2.80', value: '62' },
                         { label: '9.3.50', value: '66' },
+                        { label: '9.3.80', value: '68' },
                     ],
                 },
                 {
