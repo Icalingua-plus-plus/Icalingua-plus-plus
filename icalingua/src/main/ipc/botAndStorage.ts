@@ -2,7 +2,6 @@ import { registerMarketEmoticonIpc } from './marketEmoticons'
 import { registerFavoriteMediaIpc } from './favoriteMedia'
 import { registerFlashTransferIpc } from './flashTransfer'
 import Adapter, { CookiesDomain } from '@icalingua/types/Adapter'
-import type { RoomNotifyMode } from '@icalingua/types/Room'
 import AtCacheItem from '@icalingua/types/AtCacheElem'
 import Cookies from '@icalingua/types/cookies'
 import GroupOfFriend from '@icalingua/types/GroupOfFriend'
@@ -46,6 +45,13 @@ else if (getConfig().adapter === 'socketIo') adapter = socketIoAdapter
 else if (getConfig().adapter === 'readOnly') adapter = readOnlyAdapter
 
 export const {
+    canSyncStickers,
+    setBridgeStickerSyncEnabled,
+    syncStickersNow,
+    canUseNotifyMode,
+    canSyncNotificationSettings,
+    setRoomNotifyMode,
+    syncNotificationSettings,
     sendMessage,
     createBot,
     getMsgNewURL,
@@ -112,39 +118,15 @@ export const migrateLegacyAtMessages = async () => {
     await adapter?.migrateLegacyAtMessages?.()
 }
 
-export const canSyncStickers = () => adapter?.canSyncStickers?.() === true
-
-export const setBridgeStickerSyncEnabled = (enabled: boolean) => {
-    adapter?.setBridgeStickerSyncEnabled?.(enabled)
-}
-
-export const syncStickersNow = async () => {
-    if (!adapter?.syncStickersNow) {
-        return { ok: false, error: '当前适配器不支持 Bridge 表情包同步' }
-    }
-    return await adapter.syncStickersNow()
-}
-
-export const canUseNotifyMode = () => adapter?.canUseNotifyMode?.() === true
-
-export const canSyncNotificationSettings = () => adapter?.canSyncNotificationSettings?.() === true
-
-export const setRoomNotifyMode = (roomId: number, notifyMode: RoomNotifyMode) =>
-    adapter?.setRoomNotifyMode?.(roomId, notifyMode)
-
-export const syncNotificationSettings = async (): Promise<{ ok: boolean; syncedGroups: number; error?: string }> => {
-    if (!adapter?.syncNotificationSettings) {
-        return { ok: false, syncedGroups: 0, error: '当前适配器不支持同步 QQ 通知设置' }
-    }
-    return await adapter.syncNotificationSettings()
-}
-
 export const triggerSyncNotificationSettings = async () => {
     const res = await syncNotificationSettings()
     if (res?.ok) {
         ui.message(`已同步 QQ 通知设置（更新 ${res.syncedGroups ?? 0} 个群聊）`)
     } else {
-        ui.notifyError(res?.error || '同步 QQ 通知设置失败')
+        ui.notifyError({
+            title: '同步 QQ 通知设置失败',
+            message: res?.error || '同步 QQ 通知设置失败',
+        })
     }
     return res
 }
@@ -363,7 +345,6 @@ ipcMain.on('sendMessage', async (_, data) => {
 })
 ipcMain.on('deleteMessage', (_, roomId: number, messageId: string) => deleteMessage(roomId, messageId))
 ipcMain.handle('removeMessages', async (_, roomId: number, messageIds: (string | number)[]) => {
-    if (!removeMessages) return { ok: false, error: '当前适配器不支持删除消息' }
     return removeMessages(roomId, messageIds)
 })
 ipcMain.on('hideMessage', (_, roomId: number, messageId: string) => hideMessage(roomId, messageId))
@@ -599,6 +580,33 @@ ipcMain.handle('getAccount', () => {
         ...adapterAccount,
     }
 })
+ipcMain.handle('getUserProfile', (_, uin: number) => adapter.getUserProfile(uin))
+ipcMain.handle('getSelfProfile', () => adapter.getSelfProfile())
+ipcMain.handle('setSelfNickname', (_, nickname: string) => adapter.setSelfNickname(nickname))
+ipcMain.handle('setSelfSignature', (_, signature: string) => adapter.setSelfSignature(signature))
+ipcMain.handle('setSelfAvatar', (_, file: Uint8Array | string) =>
+    adapter.setSelfAvatar(typeof file === 'string' ? file : Buffer.from(file)),
+)
+ipcMain.handle('setGroupCard', (_, group: number, member: number, card: string) =>
+    adapter.setGroupCard(group, member, card),
+)
+ipcMain.handle('setGroupAdmin', (_, group: number, member: number, enable: boolean) =>
+    adapter.setGroupAdmin(group, member, enable),
+)
+ipcMain.handle('setGroupSpecialTitle', (_, group: number, member: number, title: string, duration?: number) =>
+    adapter.setGroupSpecialTitle(group, member, title, duration),
+)
+ipcMain.handle('setGroupName', (_, group: number, name: string) => adapter.setGroupName(group, name))
+ipcMain.handle(
+    'setGroupEssence',
+    (_, group: number, messageId: string, isSet: boolean, seq?: number, random?: number) =>
+        adapter.setGroupEssence(group, messageId, isSet, seq, random),
+)
+ipcMain.handle('getGroupEssenceMessages', (_, group: number, pageIndex?: number, pageSize?: number) =>
+    adapter.getGroupEssenceMessages(group, pageIndex, pageSize),
+)
+ipcMain.handle('getGroupHonorInfo', (_, group: number, type?: string) => adapter.getGroupHonorInfo(group, type))
+
 ipcMain.handle('getFriend', (_, uin: number) => adapter.getFriend(uin))
 ipcMain.handle('getGroup', (_, gin: number) => adapter.getGroup(gin))
 ipcMain.handle('getGroupMembers', (_, gin: number) => adapter.getGroupMembers(gin))

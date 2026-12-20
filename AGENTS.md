@@ -129,3 +129,9 @@ pnpm prettier -w .
 - Bridge 使用 Ed25519 密钥对做客户端认证（非加密）
 - 支持多种数据库：SQLite（默认）/ MongoDB / MySQL / PostgreSQL / Redis
 - 项目自嘲为 "State-of-the-art Shitcode"，代码风格有历史包袱
+
+## ADAPTER CONTRACT AND PROTOCOL BOUNDARY
+
+- `packages/types/Adapter.d.ts` 中的方法禁止声明为可选方法（禁止 `method?()`）。新增接口必须同时补齐本地 oicq、Socket.IO 和只读适配器，以及主进程/渲染进程 IPC；不支持的操作必须明确返回“不支持”或抛出异常，并通过能力方法控制 UI。
+- 可选参数不受上述限制；不得用 `any`、类型断言或可选调用掩盖缺失实现。
+- QQ 协议的 JCE/Protobuf 组包、响应字段解析和消息 ID 的协议解析必须实现在 `oicq-icalingua-plus-plus` 协议库，由本地端和 Bridge 调用公开 API。适配器仅做传输和应用数据转换；通用调试发包入口除外。

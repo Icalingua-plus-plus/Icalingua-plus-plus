@@ -1,3 +1,4 @@
+import { SelfProfileActionResult, SelfProfileResponse } from '@icalingua/types/SelfProfile'
 import type {
     FlashTransferProtocolClient,
     FlashTransferRequest,
@@ -59,7 +60,6 @@ import {
     GroupSettingEventData,
     GroupSignEventData,
     GroupTitleEventData,
-    jce,
     GroupTransferEventData,
     MemberBaseInfo,
     MemberDecreaseEventData,
@@ -155,47 +155,17 @@ let isAutoFetching = false
 // 群成员信息缓存
 const MEMBER_CACHE_TTL = 5 * 60 * 1000 // 5分钟
 const memberInfoCache = new Map<string, { info: MemberInfo; timestamp: number }>()
-const groupMsgMaskCache = new Map<number, RoomNotifyMode>()
 
-const fetchQQGroupMsgMasks = async (): Promise<Map<number, RoomNotifyMode>> => {
-    if (!bot || !bot.isOnline()) return new Map()
-    const masks = new Map<number, RoomNotifyMode>()
-    let cookie: Buffer | null = null
-    const maxPages = 20
-    for (let page = 0; page < maxPages; page++) {
-        const GetTroopListReqV2Simplify = jce.encodeStruct([bot.uin, 0, cookie, [], 1, 8, 0, 1, 1], undefined)
-        const extra = {
-            req_id: ((bot as any).seq_id || 0) + 1,
-            service: 'mqq.IMService.FriendListServiceServantObj',
-            method: 'GetTroopListReqV2Simplify',
-        }
-        const body = jce.encodeWrapper({ GetTroopListReqV2Simplify }, extra as any)
-        const blob = await bot.sendUni('friendlist.GetTroopListReqV2', body, 10)
-        const nested = jce.decode(blob)
-        const list = Array.isArray(nested?.[5]) ? nested[5] : []
-        for (const v of list) {
-            const groupId = Number(v?.[1])
-            const rawMask = Number(v?.[30])
-            if (!Number.isFinite(groupId) || groupId <= 0) continue
-            const mode = normalizeRoomNotifyMode(rawMask, true)
-            if (mode !== undefined) {
-                masks.set(groupId, mode)
-                groupMsgMaskCache.set(groupId, mode)
-            }
-        }
-        const nextCookie = nested?.[6]
-        if (!Buffer.isBuffer(nextCookie) || nextCookie.length === 0) break
-        cookie = nextCookie
-    }
-    return masks
-}
+const groupMsgMaskCache = new Map<number, RoomNotifyMode>()
 
 const syncQQNotificationSettings = async (): Promise<{ ok: boolean; syncedGroups: number; error?: string }> => {
     if (!bot || !bot.isOnline() || !storage) {
         return { ok: false, syncedGroups: 0, error: '当前未登录或存储未就绪' }
     }
     try {
-        const masks = await fetchQQGroupMsgMasks()
+        const { data: masks, error } = await bot.getGroupNotificationSettings()
+        if (error) return { ok: false, syncedGroups: 0, error: error.message }
+        for (const [groupId, mode] of masks) groupMsgMaskCache.set(groupId, mode)
         const rooms = await storage.getAllRooms()
         let syncedGroups = 0
         for (const room of rooms) {
@@ -1438,6 +1408,83 @@ interface OicqAdapter extends Adapter {
 }
 
 const adapter: OicqAdapter = {
+    async setGroupCard(gin: number, uin: number, card: string): Promise<{ ok: boolean; error?: string }> {
+        const { error } = await bot.setGroupCard(gin, uin, card)
+        return { ok: !error, error: error?.message }
+    },
+    async setGroupAdmin(gin: number, uin: number, enable: boolean): Promise<{ ok: boolean; error?: string }> {
+        const { error } = await bot.setGroupAdmin(gin, uin, enable)
+        return { ok: !error, error: error?.message }
+    },
+    async setGroupSpecialTitle(
+        gin: number,
+        uin: number,
+        title: string,
+        duration = -1,
+    ): Promise<{ ok: boolean; error?: string }> {
+        const { error } = await bot.setGroupSpecialTitle(gin, uin, title, duration)
+        return { ok: !error, error: error?.message }
+    },
+    async setGroupEssence(
+        gin: number,
+        messageId: string,
+        isSet: boolean,
+        msgSeq?: number,
+        msgRandom?: number,
+    ): Promise<{ ok: boolean; error?: string }> {
+        const { error } = await bot.setGroupEssence(gin, messageId, isSet, msgSeq, msgRandom)
+        return { ok: !error, error: error?.message }
+    },
+    async setGroupName(gin: number, name: string): Promise<{ ok: boolean; error?: string }> {
+        const clean = name.trim()
+        if (!clean) return { ok: false, error: '群名称不能为空' }
+        const { error } = await bot.setGroupName(gin, clean)
+        return { ok: !error, error: error?.message }
+    },
+    async getGroupEssenceMessages(
+        _gin: number,
+        _pageIndex = 0,
+        _pageSize = 20,
+    ): ReturnType<Adapter['getGroupEssenceMessages']> {
+        return { ok: false, error: '当前 oicq 协议库不支持查询群精华消息' }
+    },
+    async getGroupHonorInfo(_gin: number, _type = 'all'): ReturnType<Adapter['getGroupHonorInfo']> {
+        return { ok: false, error: '当前 oicq 协议库不支持查询群荣誉' }
+    },
+    async getSelfProfile(): Promise<SelfProfileResponse> {
+        const { data, error } = await bot.getUserProfile(bot.uin)
+        if (error) return { ok: false, error: error.message }
+        return { ok: true, profile: { uin: bot.uin, nickname: data.nickname, signature: data.signature } }
+    },
+    async setSelfNickname(newNick: string): Promise<SelfProfileActionResult> {
+        const clean = newNick.trim()
+        if (!clean) return { ok: false, error: '昵称不能为空' }
+        const { error } = await bot.setNickname(clean)
+        if (error) return { ok: false, error: error.message }
+        Object.assign(bot, { nickname: clean })
+        await adapter.sendOnlineData()
+        return { ok: true }
+    },
+    async setSelfSignature(signature: string): Promise<SelfProfileActionResult> {
+        const { error } = await bot.setSignature(signature)
+        return { ok: !error, error: error?.message }
+    },
+    async setSelfAvatar(file: Buffer | string): Promise<SelfProfileActionResult> {
+        const { error } = await bot.setPortrait(file)
+        return { ok: !error, error: error?.message }
+    },
+    async getUserProfile(uin: number): ReturnType<Adapter['getUserProfile']> {
+        const { data, error } = await bot.getUserProfile(uin)
+        return error ? null : data
+    },
+
+    canSyncStickers: () => false,
+    async syncStickersNow() {
+        return { ok: false, error: '本地 oicq 模式不支持 Bridge 表情包同步' }
+    },
+    setBridgeStickerSyncEnabled(enabled) {
+        if (enabled) throw new Error('本地 oicq 模式不支持 Bridge 表情包同步')
+    },
     isMessageSearchIndexReady: () => storage?.isMessageSearchIndexReady?.() === true,
     validateMessageSearchIndex: () => storage?.validateMessageSearchIndex?.() || Promise.resolve(),
     migrateLegacyAtMessages: () => storage?.migrateLegacyAtMessages?.() || Promise.resolve(),
@@ -2442,11 +2489,7 @@ const adapter: OicqAdapter = {
         await storage.updateRoom(roomId, { notifyMode: normalized, priority })
         await ui.loadAllRooms(() => storage.getAllRooms())
     },
-    async syncNotificationSettings(resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void) {
-        const result = await syncQQNotificationSettings()
-        resolve?.(result)
-        return result
-    },
+    syncNotificationSettings: syncQQNotificationSettings,
     async setRoomAutoDownload(roomId: number, autoDownload: boolean) {
         await storage.updateRoom(roomId, { autoDownload })
     },

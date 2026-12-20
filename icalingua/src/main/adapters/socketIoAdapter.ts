@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'url'
 import { FlashTransfer } from 'oicq-icalingua-plus-plus'
 import { buildFlashTransferFiles } from '../utils/flashTransfer'
 import type {
@@ -675,6 +676,41 @@ export const uploadGroupFileToBridge = async (
 }
 
 const adapter: Adapter = {
+    getUserProfile: (uin) => socket.timeout(30000).emitWithAck('getUserProfile', uin),
+    getSelfProfile: () => socket.timeout(30000).emitWithAck('getSelfProfile'),
+    setSelfNickname: (nickname) => socket.timeout(30000).emitWithAck('setSelfNickname', nickname),
+    setSelfSignature: (signature) => socket.timeout(30000).emitWithAck('setSelfSignature', signature),
+    async setSelfAvatar(file) {
+        if (typeof file === 'string' && !file.startsWith('base64://')) {
+            const filePath = file.startsWith('file://') ? fileURLToPath(file) : file
+            if ((await fs.promises.stat(filePath)).size > 10 * 1024 * 1024)
+                throw new Error('头像文件过大（最大支持 10MB）')
+            const fileHash = await uploadFileToBridge(filePath, 'avatar')
+            return socket.timeout(30000).emitWithAck('setSelfAvatar', fileHash)
+        }
+        const bytes = Buffer.isBuffer(file) ? file : Buffer.from(file.slice(9), 'base64')
+        if (bytes.length > 10 * 1024 * 1024) throw new Error('头像文件过大（最大支持 10MB）')
+        const tempDir = await fs.promises.mkdtemp(path.join(app.getPath('temp'), 'icalingua-avatar-'))
+        const filePath = path.join(tempDir, 'avatar')
+        try {
+            await fs.promises.writeFile(filePath, bytes)
+            const fileHash = await uploadFileToBridge(filePath, 'avatar')
+            return await socket.timeout(30000).emitWithAck('setSelfAvatar', fileHash)
+        } finally {
+            await fs.promises.rm(filePath, { force: true })
+            await fs.promises.rmdir(tempDir)
+        }
+    },
+    setGroupCard: (group, member, card) => socket.timeout(30000).emitWithAck('setGroupCard', group, member, card),
+    setGroupAdmin: (group, member, enable) => socket.timeout(30000).emitWithAck('setGroupAdmin', group, member, enable),
+    setGroupSpecialTitle: (group, member, title, duration = -1) =>
+        socket.timeout(30000).emitWithAck('setGroupSpecialTitle', group, member, title, duration),
+    setGroupName: (group, name) => socket.timeout(30000).emitWithAck('setGroupName', group, name),
+    setGroupEssence: (group, messageId, isSet, seq, random) =>
+        socket.timeout(30000).emitWithAck('setGroupEssence', group, messageId, isSet, seq, random),
+    getGroupEssenceMessages: (group, pageIndex = 0, pageSize = 20) =>
+        socket.timeout(30000).emitWithAck('getGroupEssenceMessages', group, pageIndex, pageSize),
+    getGroupHonorInfo: (group, type = 'all') => socket.timeout(30000).emitWithAck('getGroupHonorInfo', group, type),
     isMessageSearchIndexReady: () =>
         (loggedIn && remoteMessageSearchIndexReady) || localStorage?.isMessageSearchIndexReady?.() === true,
     validateMessageSearchIndex: () => {

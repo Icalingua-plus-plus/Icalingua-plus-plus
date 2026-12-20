@@ -1700,82 +1700,80 @@ const adapter: typeof oicqAdapter = {
             resolve([])
         }
     },
-    async setGroupNick(group: number, nick: string): Promise<{ ok: boolean; error?: string }> {
-        return adapter.setGroupCard(group, uin, nick)
+    setGroupNick(group: number, nick: string) {
+        bot.setGroupMemberCard(group, uin, nick)
     },
-    async setGroupCard(gin: number, memberUin: number, card: string): Promise<{ ok: boolean; error?: string }> {
-        try {
-            await bot.setGroupMemberCard(gin, memberUin, typeof card === 'string' ? card : '')
-            return { ok: true }
-        } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
-        }
-    },
-    async setGroupBan(gin: number, memberUin: number, duration = 0): Promise<{ ok: boolean; error?: string }> {
-        try {
-            if (memberUin === 0) await bot.setGroupWholeMute(gin, duration > 0)
-            else await bot.setGroupMemberMute(gin, memberUin, duration || 0)
-            return { ok: true }
-        } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
-        }
-    },
-    async setGroupKick(
+    async setGroupCard(
         gin: number,
         memberUin: number,
-        rejectAddRequest = false,
-    ): Promise<{ ok: boolean; error?: string }> {
+        card: string,
+        resolve: (result: { ok: boolean; error?: string }) => void,
+    ) {
         try {
-            await bot.kickGroupMember(gin, memberUin, Boolean(rejectAddRequest))
-            return { ok: true }
+            await bot.setGroupMemberCard(gin, memberUin, typeof card === 'string' ? card : '')
+            resolve({ ok: true })
         } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
         }
     },
-    async setGroupLeave(gin: number, _isDismiss = false): Promise<{ ok: boolean; error?: string }> {
-        try {
-            await bot.quitGroup(gin)
-            return { ok: true }
-        } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
-        }
+    setGroupBan(gin: number, memberUin: number, duration = 0) {
+        if (memberUin === 0) bot.setGroupWholeMute(gin, duration > 0)
+        else bot.setGroupMemberMute(gin, memberUin, duration || 0)
     },
-    async setGroupAdmin(gin: number, memberUin: number, enable: boolean): Promise<{ ok: boolean; error?: string }> {
+    setGroupKick(gin: number, memberUin: number, rejectAddRequest = false) {
+        bot.kickGroupMember(gin, memberUin, rejectAddRequest)
+    },
+    setGroupLeave(gin: number, _isDismiss = false) {
+        bot.quitGroup(gin)
+    },
+    async setGroupAdmin(
+        gin: number,
+        memberUin: number,
+        enable: boolean,
+        resolve: (result: { ok: boolean; error?: string }) => void,
+    ) {
         try {
             await bot.setGroupMemberAdmin(gin, memberUin, Boolean(enable))
-            return { ok: true }
+            resolve({ ok: true })
         } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
         }
     },
     async setGroupSpecialTitle(
         gin: number,
         memberUin: number,
         title: string,
-    ): Promise<{ ok: boolean; error?: string }> {
+        _duration = -1,
+        resolve: (result: { ok: boolean; error?: string }) => void,
+    ) {
         try {
             await bot.setGroupMemberSpecialTitle(gin, memberUin, typeof title === 'string' ? title : '')
-            return { ok: true }
+            resolve({ ok: true })
         } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
         }
     },
-    async setGroupName(gin: number, name: string): Promise<{ ok: boolean; error?: string }> {
+    async setGroupName(gin: number, name: string, resolve: (result: { ok: boolean; error?: string }) => void) {
         const clean = typeof name === 'string' ? name.trim() : ''
-        if (!clean) return { ok: false, error: '群名称不能为空' }
+        if (!clean) {
+            resolve({ ok: false, error: '群名称不能为空' })
+            return
+        }
         try {
             await bot.setGroupName(gin, clean)
-            return { ok: true }
+            resolve({ ok: true })
         } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
         }
     },
     async setGroupEssence(
         gin: number,
         messageId: string,
         isSet: boolean,
-        msgSeq?: number,
-    ): Promise<{ ok: boolean; error?: string }> {
+        msgSeq: number,
+        _msgRandom: number,
+        resolve: (result: { ok: boolean; error?: string }) => void,
+    ) {
         try {
             let seq = typeof msgSeq === 'number' && Number.isFinite(msgSeq) && msgSeq > 0 ? Math.trunc(msgSeq) : 0
             if (seq <= 0) {
@@ -1790,32 +1788,38 @@ const adapter: typeof oicqAdapter = {
                 }
             }
             if (!Number.isFinite(seq) || seq <= 0) {
-                return { ok: false, error: '无法解析消息序号' }
+                resolve({ ok: false, error: '无法解析消息序号' })
+                return
             }
             await bot.setGroupEssenceMessage(Math.abs(gin), seq, Boolean(isSet))
-            return { ok: true }
+            resolve({ ok: true })
         } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
         }
     },
     async getGroupEssenceMessages(
         gin: number,
         pageIndex = 0,
         pageSize = 20,
-    ): Promise<{ ok: boolean; messages?: any[]; isEnd?: boolean; error?: string }> {
+        resolve: (result: { ok: boolean; messages?: any[]; isEnd?: boolean; error?: string }) => void,
+    ) {
         try {
             const res: any = await bot.getGroupEssenceMessages(Math.abs(gin), pageIndex, pageSize)
-            return {
+            resolve({
                 ok: true,
                 messages: Array.isArray(res?.messages) ? res.messages : [],
                 isEnd: Boolean(res?.is_end),
-            }
+            })
         } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
         }
     },
-    async getGroupHonorInfo(_gin: number, _type = 'all'): Promise<{ ok: boolean; data?: any; error?: string }> {
-        return { ok: false, error: '当前 Milky 适配器不支持协议端查询群荣誉' }
+    async getGroupHonorInfo(
+        _gin: number,
+        _type = 'all',
+        resolve: (result: { ok: boolean; data?: any; error?: string }) => void,
+    ) {
+        resolve({ ok: false, error: '当前 Milky 适配器不支持协议端查询群荣誉' })
     },
     async sendGroupPoke(gin: number, uin: number) {
         if (gin === uin) {
@@ -2090,8 +2094,8 @@ const adapter: typeof oicqAdapter = {
         const priority = notifyModeToPriority(normalized, isGroup)
         await clients.updateRoomSettings(storage, roomId, { notifyMode: normalized, priority })
     },
-    async syncNotificationSettings(resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void) {
-        resolve?.({ ok: false, syncedGroups: 0, error: '当前协议适配器暂不支持同步 QQ 通知设置' })
+    async syncNotificationSettings(resolve: (result: { ok: boolean; syncedGroups: number; error?: string }) => void) {
+        resolve({ ok: false, syncedGroups: 0, error: '当前协议适配器暂不支持同步 QQ 通知设置' })
     },
     async setRoomAutoDownload(roomId: number, autoDownload: boolean) {
         await storage.updateRoom(roomId, { autoDownload })
@@ -2569,46 +2573,49 @@ const adapter: typeof oicqAdapter = {
     async deleteLoginDevice(flag) {
         return null
     },
-    async getSelfProfile(): Promise<SelfProfileResponse> {
+    async getSelfProfile(resolve: (result: SelfProfileResponse) => void) {
         try {
             const data = await bot.getUserProfile(uin)
-            return {
+            resolve({
                 ok: true,
                 profile: {
                     uin,
                     nickname: data?.nickname || nickname || '',
                     signature: data?.bio || '',
                 },
-            }
+            })
         } catch (error) {
-            return {
+            resolve({
                 ok: false,
                 error: error instanceof Error ? error.message : String(error),
-            }
+            })
         }
     },
-    async setSelfNickname(newNick: string): Promise<SelfProfileActionResult> {
+    async setSelfNickname(newNick: string, resolve: (result: SelfProfileActionResult) => void) {
         const clean = typeof newNick === 'string' ? newNick.trim() : ''
-        if (!clean) return { ok: false, error: '昵称不能为空' }
+        if (!clean) {
+            resolve({ ok: false, error: '昵称不能为空' })
+            return
+        }
         try {
             await bot.setNickname(clean)
             nickname = clean
             bot.setCachedNickname(clean)
             sendOnlineState()
-            return { ok: true }
+            resolve({ ok: true })
         } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
         }
     },
-    async setSelfSignature(signature: string): Promise<SelfProfileActionResult> {
+    async setSelfSignature(signature: string, resolve: (result: SelfProfileActionResult) => void) {
         try {
             await bot.setBio(typeof signature === 'string' ? signature : '')
-            return { ok: true }
+            resolve({ ok: true })
         } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
         }
     },
-    async setSelfAvatar(file: Buffer | string): Promise<SelfProfileActionResult> {
+    async setSelfAvatar(file: Buffer | string, resolve: (result: SelfProfileActionResult) => void) {
         try {
             let uri: string
             if (Buffer.isBuffer(file)) {
@@ -2620,9 +2627,9 @@ const adapter: typeof oicqAdapter = {
                 uri = `base64://${buf.toString('base64')}`
             }
             await bot.setAvatar(uri)
-            return { ok: true }
+            resolve({ ok: true })
         } catch (error) {
-            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+            resolve({ ok: false, error: error instanceof Error ? error.message : String(error) })
         }
     },
     logOut() {

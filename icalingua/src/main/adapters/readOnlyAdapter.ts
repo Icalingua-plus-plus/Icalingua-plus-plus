@@ -229,7 +229,30 @@ const initStorage = async () => {
     }
 }
 
+const unsupported = async (): Promise<never> => {
+    throw new Error('只读模式不支持此操作')
+}
+
 const adapter: Adapter = {
+    getUserProfile: unsupported,
+    getSelfProfile: unsupported,
+    setSelfNickname: unsupported,
+    setSelfSignature: unsupported,
+    setSelfAvatar: unsupported,
+    setGroupCard: unsupported,
+    setGroupAdmin: unsupported,
+    setGroupSpecialTitle: unsupported,
+    setGroupName: unsupported,
+    setGroupEssence: unsupported,
+    getGroupEssenceMessages: unsupported,
+    getGroupHonorInfo: unsupported,
+    setRoomNotifyMode: unsupported,
+    syncNotificationSettings: unsupported,
+    canSyncStickers: () => false,
+    syncStickersNow: unsupported,
+    setBridgeStickerSyncEnabled(enabled) {
+        if (enabled) throw new Error('只读模式不支持 Bridge 表情包同步')
+    },
     isMessageSearchIndexReady: () => storage?.isMessageSearchIndexReady?.() === true,
     validateMessageSearchIndex: () => storage?.validateMessageSearchIndex?.() || Promise.resolve(),
     // ==================== 需要实现的读取方法 ====================

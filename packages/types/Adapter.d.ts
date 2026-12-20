@@ -3,7 +3,7 @@ import type { FlashTransferRequest, FlashTransferResponse } from './FlashTransfe
 import SendMessageParams from './SendMessageParams'
 import LoginForm from './LoginForm'
 import Message, { MessageReactionRequest } from './Message'
-import { FakeMessage, FileElem, FriendInfo, GroupInfo, MemberInfo } from 'oicq-icalingua-plus-plus'
+import { FakeMessage, FileElem, FriendInfo, GroupInfo, MemberInfo, UserProfile } from 'oicq-icalingua-plus-plus'
 import Room, { RoomNotifyMode } from './Room'
 import IgnoreChatInfo from './IgnoreChatInfo'
 import SearchableGroup from './SearchableGroup'
@@ -31,6 +31,7 @@ type CookiesDomain =
     | 'qun.qq.com'
     | 'ti.qq.com'
 
+/** New or changed methods are required; unsupported operations must explicitly report that they are unavailable. */
 export default interface Adapter {
     getMsgNewURL(id: string): Promise<string>
 
@@ -158,15 +159,15 @@ export default interface Adapter {
 
     setRoomPriority(roomId: number, priority: 1 | 2 | 3 | 4 | 5): any
 
-    setRoomNotifyMode?(roomId: number, notifyMode: RoomNotifyMode): any
+    setRoomNotifyMode(roomId: number, notifyMode: RoomNotifyMode): any
 
-    syncNotificationSettings?(resolve?: (result: { ok: boolean; syncedGroups: number; error?: string }) => void): any
+    syncNotificationSettings(): Promise<{ ok: boolean; syncedGroups: number; error?: string }>
 
     supportsNotificationSync?: boolean
 
-    canUseNotifyMode?(): boolean
+    canUseNotifyMode(): boolean
 
-    canSyncNotificationSettings?(): boolean
+    canSyncNotificationSettings(): boolean
 
     setRoomAutoDownload(roomId: number, autoDownload: boolean): any
 
@@ -182,7 +183,7 @@ export default interface Adapter {
 
     deleteMessage(roomId: number, messageId: string): any
 
-    removeMessages?(
+    removeMessages(
         roomId: number,
         messageIds: (string | number)[],
     ): Promise<{ ok: boolean; removedIds?: string[]; error?: string }>
@@ -226,20 +227,20 @@ export default interface Adapter {
 
     setGroupBan(gin: number, uin: number, duration?: number): any
 
-    setGroupCard?(gin: number, uin: number, card: string): Promise<{ ok: boolean; error?: string }>
+    setGroupCard(gin: number, uin: number, card: string): Promise<{ ok: boolean; error?: string }>
 
-    setGroupAdmin?(gin: number, uin: number, enable: boolean): Promise<{ ok: boolean; error?: string }>
+    setGroupAdmin(gin: number, uin: number, enable: boolean): Promise<{ ok: boolean; error?: string }>
 
-    setGroupSpecialTitle?(
+    setGroupSpecialTitle(
         gin: number,
         uin: number,
         title: string,
         duration?: number,
     ): Promise<{ ok: boolean; error?: string }>
 
-    setGroupName?(gin: number, name: string): Promise<{ ok: boolean; error?: string }>
+    setGroupName(gin: number, name: string): Promise<{ ok: boolean; error?: string }>
 
-    setGroupEssence?(
+    setGroupEssence(
         gin: number,
         messageId: string,
         isSet: boolean,
@@ -247,13 +248,13 @@ export default interface Adapter {
         msgRandom?: number,
     ): Promise<{ ok: boolean; error?: string }>
 
-    getGroupEssenceMessages?(
+    getGroupEssenceMessages(
         gin: number,
         pageIndex?: number,
         pageSize?: number,
     ): Promise<{ ok: boolean; messages?: any[]; isEnd?: boolean; error?: string }>
 
-    getGroupHonorInfo?(gin: number, type?: string): Promise<{ ok: boolean; data?: any; error?: string }>
+    getGroupHonorInfo(gin: number, type?: string): Promise<{ ok: boolean; data?: any; error?: string }>
 
     setGroupAnonymousBan(gin: number, flag: string, duration?: number): any
 
@@ -280,19 +281,19 @@ export default interface Adapter {
 
     getNTPicURLbyFileid(fileId: string, appid: string): Promise<string>
 
-    getSelfProfile?(): Promise<SelfProfileResponse>
+    getSelfProfile(): Promise<SelfProfileResponse>
 
-    getUserProfile?(uin: number, resolve: (profile: any) => any): any
+    getUserProfile(uin: number): Promise<UserProfile | null>
 
-    setSelfNickname?(nickname: string): Promise<SelfProfileActionResult>
+    setSelfNickname(nickname: string): Promise<SelfProfileActionResult>
 
-    setSelfSignature?(signature: string): Promise<SelfProfileActionResult>
+    setSelfSignature(signature: string): Promise<SelfProfileActionResult>
 
-    setSelfAvatar?(file: Buffer | string): Promise<SelfProfileActionResult>
+    setSelfAvatar(file: Buffer | string): Promise<SelfProfileActionResult>
 
-    canSyncStickers?(): boolean
+    canSyncStickers(): boolean
 
-    syncStickersNow?(): Promise<{
+    syncStickersNow(): Promise<{
         ok: boolean
         uploaded?: number
         downloaded?: number
@@ -301,5 +302,5 @@ export default interface Adapter {
         error?: string
     }>
 
-    setBridgeStickerSyncEnabled?(enabled: boolean): void
+    setBridgeStickerSyncEnabled(enabled: boolean): void
 }

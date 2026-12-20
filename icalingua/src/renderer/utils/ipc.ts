@@ -1,3 +1,4 @@
+import type Adapter from '@icalingua/types/Adapter'
 import type {
     FlashTransferDownload,
     FlashTransferEntry,
@@ -30,6 +31,58 @@ type SettingsPatch = Omit<Partial<AllConfig>, 'account'> & {
 }
 
 const ipc = {
+    getUserProfile(uin: number): ReturnType<Adapter['getUserProfile']> {
+        return ipcRenderer.invoke('getUserProfile', uin)
+    },
+    getSelfProfile(): ReturnType<Adapter['getSelfProfile']> {
+        return ipcRenderer.invoke('getSelfProfile')
+    },
+    setSelfNickname(nickname: string): ReturnType<Adapter['setSelfNickname']> {
+        return ipcRenderer.invoke('setSelfNickname', nickname)
+    },
+    setSelfSignature(signature: string): ReturnType<Adapter['setSelfSignature']> {
+        return ipcRenderer.invoke('setSelfSignature', signature)
+    },
+    setSelfAvatar(file: Buffer | string): ReturnType<Adapter['setSelfAvatar']> {
+        return ipcRenderer.invoke('setSelfAvatar', file)
+    },
+    setGroupCard(group: number, member: number, card: string): ReturnType<Adapter['setGroupCard']> {
+        return ipcRenderer.invoke('setGroupCard', group, member, card)
+    },
+    setGroupAdmin(group: number, member: number, enable: boolean): ReturnType<Adapter['setGroupAdmin']> {
+        return ipcRenderer.invoke('setGroupAdmin', group, member, enable)
+    },
+    setGroupSpecialTitle(
+        group: number,
+        member: number,
+        title: string,
+        duration?: number,
+    ): ReturnType<Adapter['setGroupSpecialTitle']> {
+        return ipcRenderer.invoke('setGroupSpecialTitle', group, member, title, duration)
+    },
+    setGroupName(group: number, name: string): ReturnType<Adapter['setGroupName']> {
+        return ipcRenderer.invoke('setGroupName', group, name)
+    },
+    setGroupEssence(
+        group: number,
+        messageId: string,
+        isSet: boolean,
+        seq?: number,
+        random?: number,
+    ): ReturnType<Adapter['setGroupEssence']> {
+        return ipcRenderer.invoke('setGroupEssence', group, messageId, isSet, seq, random)
+    },
+    getGroupEssenceMessages(
+        group: number,
+        pageIndex?: number,
+        pageSize?: number,
+    ): ReturnType<Adapter['getGroupEssenceMessages']> {
+        return ipcRenderer.invoke('getGroupEssenceMessages', group, pageIndex, pageSize)
+    },
+    getGroupHonorInfo(group: number, type?: string): ReturnType<Adapter['getGroupHonorInfo']> {
+        return ipcRenderer.invoke('getGroupHonorInfo', group, type)
+    },
+
     openFlashTransfer() {
         ipcRenderer.send('OpenFlashTransfer')
     },
