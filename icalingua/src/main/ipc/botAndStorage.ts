@@ -32,7 +32,12 @@ import fs from 'fs'
 import path from 'path'
 import axios from 'axios'
 import ui from '../utils/ui'
-import { openChatWindow, isRoomInChatWindow, focusChatWindow } from '../utils/windowManager'
+import {
+    openChatWindow,
+    isRoomInChatWindow,
+    focusChatWindow,
+    recordWindowActivityByWebContents,
+} from '../utils/windowManager'
 import removeGroupNameEmotes from '../../utils/removeGroupNameEmotes'
 import { loadForwardMessages } from '../utils/forwardMessages'
 import type { ForwardResId } from '../utils/forwardMessages'
@@ -289,7 +294,8 @@ ipcMain.handle('getFriendsAndGroups', async () => {
     }
     return { groups, friends, friendsFallback }
 })
-ipcMain.on('sendMessage', async (_, data) => {
+ipcMain.on('sendMessage', async (event, data) => {
+    recordWindowActivityByWebContents(event.sender)
     const isOrdinaryFileUpload = Boolean(
         data.file && (!data.file.type || (!data.file.type.includes('image') && !data.file.type.startsWith('audio'))),
     )

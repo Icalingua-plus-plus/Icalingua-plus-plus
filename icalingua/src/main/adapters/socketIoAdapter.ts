@@ -63,6 +63,7 @@ import {
     getLoginWindow,
     getMainWindow,
     isAppLocked,
+    isRoomActivelyFocused,
     loadMainWindow,
     sendDatabaseUpgradeProgress,
     sendToLoginWindow,
@@ -269,16 +270,7 @@ const attachSocketEvents = () => {
         if (!progress.active) void updateAppMenu()
     })
     socket.on('updateRoom', (room: Room, markRead = true) => {
-        const window = getMainWindow()
-        if (
-            markRead &&
-            hasUnread(room) &&
-            room.roomId === ui.getSelectedRoomId() &&
-            window &&
-            !window.isDestroyed() &&
-            window.isFocused() &&
-            window.isVisible()
-        ) {
+        if (markRead && hasUnread(room) && isRoomActivelyFocused(room.roomId)) {
             socket.emit('updateRoom', room.roomId, readRoomState)
             room = { ...room, ...readRoomState }
         }
@@ -289,13 +281,7 @@ const attachSocketEvents = () => {
     socket.on('addMessage', ({ roomId, message }: { roomId: number; message: Message }) => {
         ui.addMessage(roomId, message)
         queueLocalStorageWrite((storage) => storage.addMessage(roomId, message))
-        if (
-            typeof message._id === 'string' &&
-            roomId === ui.getSelectedRoomId() &&
-            getMainWindow().isFocused() &&
-            getMainWindow().isVisible()
-        )
-            adapter.reportRead(message._id)
+        if (typeof message._id === 'string' && isRoomActivelyFocused(roomId)) adapter.reportRead(message._id)
     })
     socket.on('deleteMessage', (messageId: string | number) => {
         ui.deleteMessage(messageId)
@@ -398,10 +384,7 @@ const attachSocketEvents = () => {
             const mode = getEffectiveNotificationMode(cfg.notificationMode, remoteSupportsNotifyMode)
             if (
                 !isAppLocked() &&
-                (!getMainWindow().isFocused() ||
-                    !getMainWindow().isVisible() ||
-                    data.roomId !== ui.getSelectedRoomId() ||
-                    isSteamVrRunning) &&
+                (!isRoomActivelyFocused(data.roomId) || isSteamVrRunning) &&
                 shouldNotifyIncoming(
                     { roomId: data.roomId, priority: data.priority, notifyMode: data.notifyMode, at: data.at },
                     { mode, globalPriority: cfg.priority, disableAtAll: cfg.disableAtAll },

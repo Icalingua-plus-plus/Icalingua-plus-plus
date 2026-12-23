@@ -143,6 +143,17 @@ const initStorage = async () => {
         process.exit(2)
     }
 }
+const reportLatestMessageRead = async (roomId: number, messages?: Message[]) => {
+    const list = messages ?? (await storage.fetchMessages(roomId, {}, 10)) ?? []
+    for (let i = list.length - 1; i >= 0; i--) {
+        const id = list[i]?._id
+        if (typeof id === 'string' && Number.isFinite(Number(id))) {
+            adapter.reportRead(id)
+            return
+        }
+    }
+}
+
 const attachEventHandler = () => {
     bot.on('message', async (data) => {
         if (data.time !== lastReceivedMessageInfo.timestamp) {
@@ -1687,8 +1698,9 @@ const adapter: typeof oicqAdapter = {
             }
         }
         const messages = (await storage.fetchMessages(roomId, options || {}, 20)) || []
-        if (messages.length && initialPage && typeof messages[messages.length - 1]._id === 'string')
-            adapter.reportRead(<string>messages[messages.length - 1]._id)
+        if (messages.length && initialPage) {
+            void reportLatestMessageRead(roomId, messages).catch(console.error)
+        }
         for (const message of messages) {
             if (message.file?.url) {
                 message.file.url = replaceRkey(message.file?.url)
@@ -1897,6 +1909,9 @@ const adapter: typeof oicqAdapter = {
         return storage.removeIgnoredChat(roomId)
     },
     updateRoom(roomId: number, room: Partial<Room>) {
+        if (room?.unreadCount === 0 && room.at === false && room.atMessageId === null) {
+            void reportLatestMessageRead(roomId).catch(console.error)
+        }
         return clients.applyRoomUpdate(storage, roomId, room)
     },
     async updateChatGroup(name: string, chatGroup: ChatGroup) {

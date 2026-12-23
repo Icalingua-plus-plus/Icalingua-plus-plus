@@ -149,6 +149,17 @@ const MEMBER_CACHE_TTL = 5 * 60 * 1000 // 5分钟
 const memberInfoCache = new Map<string, { info: MemberInfo; timestamp: number }>()
 const groupMsgMaskCache = new Map<number, RoomNotifyMode>()
 
+const reportLatestMessageRead = async (roomId: number, messages?: Message[]) => {
+    const list = messages ?? (await storage.fetchMessages(roomId, {}, 10)) ?? []
+    for (let i = list.length - 1; i >= 0; i--) {
+        const id = list[i]?._id
+        if (typeof id === 'string') {
+            adapter.reportRead(id)
+            return
+        }
+    }
+}
+
 const syncQQNotificationSettings = async (): Promise<{ ok: boolean; syncedGroups: number; error?: string }> => {
     if (!bot || !bot.isOnline() || !storage) {
         return { ok: false, syncedGroups: 0, error: '当前未登录或存储未就绪' }
@@ -2020,8 +2031,9 @@ const adapter = {
         for (const message of messages) {
             await processMessageRkey(message)
         }
-        if (messages.length && initialPage && typeof messages[messages.length - 1]._id === 'string')
-            adapter.reportRead(<string>messages[messages.length - 1]._id)
+        if (messages.length && initialPage) {
+            void reportLatestMessageRead(roomId, messages).catch(console.error)
+        }
         callback(messages)
     },
     async fetchImageMessages(
@@ -2123,6 +2135,9 @@ const adapter = {
         bot.login()
     },
     updateRoom(roomId: number, room: Partial<Room>) {
+        if (room?.unreadCount === 0 && room.at === false && room.atMessageId === null) {
+            void reportLatestMessageRead(roomId).catch(console.error)
+        }
         return clients.applyRoomUpdate(storage, roomId, room)
     },
     async updateChatGroup(name: string, chatGroup: ChatGroup) {

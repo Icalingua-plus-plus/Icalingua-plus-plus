@@ -108,6 +108,7 @@ import { checkUpdate, getCachedUpdate } from '../utils/updateChecker'
 import {
     getMainWindow,
     isAppLocked,
+    isRoomActivelyFocused,
     loadMainWindow,
     sendDatabaseUpgradeProgress,
     sendToLoginWindow,
@@ -157,6 +158,22 @@ const MEMBER_CACHE_TTL = 5 * 60 * 1000 // 5分钟
 const memberInfoCache = new Map<string, { info: MemberInfo; timestamp: number }>()
 
 const groupMsgMaskCache = new Map<number, RoomNotifyMode>()
+
+const clearLocalRoomUnread = async (roomId: number) => {
+    ui.clearRoomUnread(roomId)
+    await storage.updateRoom(roomId, { unreadCount: 0, at: false, atMessageId: null })
+}
+
+const reportLatestMessageRead = async (roomId: number, messages?: Message[]) => {
+    const list = messages ?? (await storage.fetchMessages(roomId, {}, 10)) ?? []
+    for (let i = list.length - 1; i >= 0; i--) {
+        const id = list[i]?._id
+        if (typeof id === 'string') {
+            adapter.reportRead(id)
+            return
+        }
+    }
+}
 
 const syncQQNotificationSettings = async (): Promise<{ ok: boolean; syncedGroups: number; error?: string }> => {
     if (!bot || !bot.isOnline() || !storage) {
@@ -295,7 +312,7 @@ const eventHandlers = {
         const mode = getEffectiveNotificationMode(cfg.notificationMode, true)
         if (
             !isAppLocked() &&
-            (!getMainWindow().isFocused() || !getMainWindow().isVisible() || roomId !== ui.getSelectedRoomId()) &&
+            !isRoomActivelyFocused(roomId) &&
             shouldNotifyIncoming(
                 { roomId, priority: room.priority, notifyMode: room.notifyMode, at },
                 { mode, globalPriority: cfg.priority, disableAtAll: cfg.disableAtAll },
@@ -413,7 +430,7 @@ const eventHandlers = {
             }
         }
 
-        if (room.roomId === ui.getSelectedRoomId() && getMainWindow().isFocused()) {
+        if (isRoomActivelyFocused(room.roomId)) {
             //当前处于此会话界面
             adapter.reportRead(data.message_id)
             room.at = room.at && !isSelfMsg
@@ -1061,7 +1078,7 @@ const eventHandlers = {
     },
     syncRead(data: SyncReadedEventData) {
         const roomId = data.sub_type === 'group' ? -data.group_id : data.user_id
-        adapter.clearRoomUnread(roomId)
+        void clearLocalRoomUnread(roomId)
     },
     async syncRemark(data: SyncRemarkEventData) {
         if (data.sub_type === 'group') {
@@ -2205,7 +2222,7 @@ const adapter: OicqAdapter = {
     async fetchMessages(roomId: number, options: MessagePageOptions) {
         const initialPage = !options?.before && !options?.after
         if (initialPage) {
-            void adapter.clearRoomUnread(roomId)
+            void clearLocalRoomUnread(roomId)
             if (roomId < 0) {
                 const gid = -roomId
                 const group = bot.gl.get(gid)
@@ -2226,8 +2243,9 @@ const adapter: OicqAdapter = {
         for (const message of messages) {
             await processMessageRkey(message)
         }
-        if (messages.length && initialPage && typeof messages[messages.length - 1]._id === 'string')
-            adapter.reportRead(<string>messages[messages.length - 1]._id)
+        if (messages.length && initialPage) {
+            void reportLatestMessageRead(roomId, messages).catch((error) => errorHandler(error, true))
+        }
         return messages
     },
     async fetchImageMessages(roomId: number, pagination: MessagePagination, endTime?: number) {
@@ -2444,8 +2462,11 @@ const adapter: OicqAdapter = {
         await adapter.clearRoomUnread(ui.getSelectedRoomId())
     },
     async clearRoomUnread(roomId: number) {
-        ui.clearRoomUnread(roomId)
-        await storage.updateRoom(roomId, { unreadCount: 0, at: false, atMessageId: null })
+        const room = await storage.getRoom(roomId)
+        await clearLocalRoomUnread(roomId)
+        if (room && (room.unreadCount > 0 || room.at)) {
+            void reportLatestMessageRead(roomId).catch((error) => errorHandler(error, true))
+        }
     },
     async markRoomUnread(roomId: number) {
         const room = await storage.getRoom(roomId)

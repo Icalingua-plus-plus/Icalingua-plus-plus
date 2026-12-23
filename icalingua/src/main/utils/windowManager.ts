@@ -1,5 +1,15 @@
 import { isFlashTransferLink, flashTransferInput } from '../../utils/flashTransferLink'
-import { BrowserWindow, globalShortcut, nativeTheme, shell, screen, ipcMain, Menu, MenuItem } from 'electron'
+import {
+    BrowserWindow,
+    globalShortcut,
+    nativeTheme,
+    powerMonitor,
+    shell,
+    screen,
+    ipcMain,
+    Menu,
+    MenuItem,
+} from 'electron'
 import { clearCurrentRoomUnread, getCookies, sendButtonCallback, sendOnlineData } from '../ipc/botAndStorage'
 import { getConfig, saveConfigFile, MAIN_WINDOW_MIN_SIZE } from './configManager'
 import getWinUrl from '../../utils/getWinUrl'
@@ -15,6 +25,7 @@ import md5 from 'md5'
 import crypto from 'crypto'
 import atCache from './atCache'
 import * as themes from './themes'
+import { createWindowActivityTracker } from './windowActivity'
 import DatabaseUpgradeProgress from '@icalingua/types/DatabaseUpgradeProgress'
 
 let loginWindow: BrowserWindow
@@ -32,6 +43,58 @@ let aria2SettingsWindow: BrowserWindow
 let isLocked: boolean = false
 let unlockCallback: Function
 let titleBarUpdatePromise: Promise<void> | null = null
+let powerMonitorListenersRegistered = false
+
+const windowActivityTracker = createWindowActivityTracker({
+    isAppLocked: () => isLocked,
+    getCursorPoint: () => {
+        try {
+            return screen.getCursorScreenPoint()
+        } catch {
+            return null
+        }
+    },
+})
+
+const ensurePowerMonitorListeners = () => {
+    if (powerMonitorListenersRegistered) return
+    powerMonitorListenersRegistered = true
+    powerMonitor.on('lock-screen', () => windowActivityTracker.markAllIdle())
+    powerMonitor.on('suspend', () => windowActivityTracker.markAllIdle())
+}
+
+const attachWindowActivityTracking = (win: BrowserWindow, onActive: () => void) => {
+    ensurePowerMonitorListeners()
+    windowActivityTracker.registerWindow(win, { onResumeFromIdle: onActive })
+    win.on('focus', () => {
+        windowActivityTracker.onWindowFocus(win)
+        if (!isLocked) onActive()
+    })
+    win.on('blur', () => windowActivityTracker.onWindowInactive(win))
+    win.on('hide', () => windowActivityTracker.onWindowInactive(win))
+    win.on('minimize', () => windowActivityTracker.onWindowInactive(win))
+    win.on('closed', () => windowActivityTracker.unregisterWindow(win))
+    win.webContents.on('input-event', (_, inputEvent) => {
+        windowActivityTracker.recordInputEvent(win, inputEvent as { type?: string; x?: number; y?: number })
+    })
+}
+
+export const isMainWindowActivelyFocused = (): boolean => windowActivityTracker.isWindowActivelyFocused(mainWindow)
+
+export const isRoomActivelyFocused = (roomId: number): boolean => {
+    if (!roomId) return false
+    if (roomId === ui.getSelectedRoomId() && windowActivityTracker.isWindowActivelyFocused(mainWindow)) return true
+    const chatWin = getChatWindow(roomId)
+    return !!chatWin && windowActivityTracker.isWindowActivelyFocused(chatWin)
+}
+
+export const recordWindowActivityByWebContents = (
+    webContents: Electron.WebContents,
+    options?: { triggerResume?: boolean },
+): void => {
+    const win = BrowserWindow.fromWebContents(webContents)
+    if (win) windowActivityTracker.recordActivity(win, options)
+}
 type DatabaseUpgradeProgressSource = 'local' | 'bridge'
 
 const emptyDatabaseUpgradeProgress = (): DatabaseUpgradeProgress => ({
@@ -105,14 +168,10 @@ export const loadMainWindow = (show = process.env.NODE_ENV !== 'development' && 
         loadDevtools(mainWindow)
     }
 
-    setTimeout(
-        () =>
-            mainWindow.on('focus', async () => {
-                clearCurrentRoomUnread()
-                await updateTrayIcon()
-            }),
-        5000,
-    )
+    attachWindowActivityTracking(mainWindow, () => {
+        void clearCurrentRoomUnread()
+        void updateTrayIcon()
+    })
 
     registerWindowOpenHandler(mainWindow)
 
@@ -580,6 +639,7 @@ export const lockMainWindow = () => {
             if (!win.isDestroyed()) win.hide()
         })
         isLocked = true
+        windowActivityTracker.markAllIdle()
         closeVideoWindows()
         updateTrayMenu()
     }
@@ -902,9 +962,9 @@ export const openChatWindow = async (roomId: number, roomName: string, gotoMessa
         if (chatWindows.get(roomId) === win) chatWindows.delete(roomId)
     })
 
-    // 窗口聚焦时清除未读
-    win.on('focus', () => {
-        win.webContents.send('clearUnread')
+    // 窗口聚焦或空闲恢复时清除未读
+    attachWindowActivityTracking(win, () => {
+        if (!win.isDestroyed()) win.webContents.send('clearUnread')
     })
 
     if (process.env.NODE_ENV === 'development') {

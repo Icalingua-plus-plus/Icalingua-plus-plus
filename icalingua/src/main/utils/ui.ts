@@ -8,6 +8,7 @@ import { updateAppMenu } from '../ipc/menuManager'
 import { getConfig } from './configManager'
 import { updateTrayIcon } from './trayManager'
 import {
+    recordWindowActivityByWebContents,
     sendToMainWindow,
     sendToRequestWindow,
     sendToChatWindow,
@@ -26,9 +27,10 @@ const unreadRooms = new Map<number, Room>()
 const readState = { unreadCount: 0, at: false, atMessageId: null }
 let roomChangesDuringLoad: Map<number, Room | typeof readState>
 
-ipcMain.on('setSelectedRoom', (_, id: number, name: string) => {
+ipcMain.on('setSelectedRoom', (event, id: number, name: string) => {
     selectedRoomId = id
     selectedRoomName = name
+    if (id !== 0) recordWindowActivityByWebContents(event.sender, { triggerResume: false })
     updateAppMenu()
     void updateTrayIcon()
 })
