@@ -2028,9 +2028,7 @@ const adapter = {
         }
         const messages = (await storage.fetchMessages(roomId, options || {}, 20)) || []
         // 替换消息中的 rkey
-        for (const message of messages) {
-            await processMessageRkey(message)
-        }
+        await Promise.all(messages.map((message) => processMessageRkey(message)))
         if (messages.length && initialPage) {
             void reportLatestMessageRead(roomId, messages).catch(console.error)
         }
@@ -2045,9 +2043,7 @@ const adapter = {
     ) {
         const messages = (await storage.fetchImageMessages(roomId, pagination, 30, endTime)) || []
         // 替换消息中的 rkey
-        for (const message of messages) {
-            await processMessageRkey(message)
-        }
+        await Promise.all(messages.map((message) => processMessageRkey(message)))
         callback(messages)
     },
     async fetchMessagesAround(
@@ -2060,9 +2056,7 @@ const adapter = {
     ) {
         const messages = (await storage.fetchMessagesAround(roomId, messageId, before, after)) || []
         // 替换消息中的 rkey
-        for (const message of messages) {
-            await processMessageRkey(message)
-        }
+        await Promise.all(messages.map((message) => processMessageRkey(message)))
         callback(messages)
     },
     async markMessageUnread(roomId: number, messageId: string, callback: (unreadCount: number) => void) {
@@ -2100,9 +2094,7 @@ const adapter = {
         const messages =
             (await storage.fetchMessagesBySender(roomId, String(senderId), pagination, 20, snapshotTime)) || []
         // 替换消息中的 rkey
-        for (const message of messages) {
-            await processMessageRkey(message)
-        }
+        await Promise.all(messages.map((message) => processMessageRkey(message)))
         callback(messages)
     },
     async searchMessages(
@@ -2126,9 +2118,7 @@ const adapter = {
                 endTime,
             )) || []
         // 替换消息中的 rkey
-        for (const message of messages) {
-            await processMessageRkey(message)
-        }
+        await Promise.all(messages.map((message) => processMessageRkey(message)))
         callback(messages)
     },
     reLogin() {

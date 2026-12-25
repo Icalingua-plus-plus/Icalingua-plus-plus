@@ -1594,9 +1594,7 @@ const adapter: typeof oicqAdapter = {
         clients.messageSuccess(`已拉取 ${totalCount} 条消息`)
         await refreshRkeyIfNeeded()
         const messages = (await storage.fetchMessages(roomId, {}, currentLoadedMessagesCount + 20)) || []
-        for (const message of messages) {
-            await processMessageRkey(message)
-        }
+        await Promise.all(messages.map((message) => processMessageRkey(message)))
         clients.setMessages(roomId, messages)
     },
     async getFriendsFallback(cb) {
@@ -1968,9 +1966,7 @@ const adapter: typeof oicqAdapter = {
         await refreshRkeyIfNeeded()
         const messages = (await storage.fetchMessages(roomId, options || {}, 20)) || []
         // 替换消息中的 rkey
-        for (const message of messages) {
-            await processMessageRkey(message)
-        }
+        await Promise.all(messages.map((message) => processMessageRkey(message)))
         if (messages.length && initialPage) {
             void reportLatestMessageRead(roomId, messages).catch(console.error)
         }
@@ -1987,9 +1983,7 @@ const adapter: typeof oicqAdapter = {
         await refreshRkeyIfNeeded()
         const messages = (await storage.fetchImageMessages(roomId, pagination, 30, endTime)) || []
         // 替换消息中的 rkey
-        for (const message of messages) {
-            await processMessageRkey(message)
-        }
+        await Promise.all(messages.map((message) => processMessageRkey(message)))
         callback(messages)
     },
     async fetchMessagesAround(
@@ -2004,9 +1998,7 @@ const adapter: typeof oicqAdapter = {
         await refreshRkeyIfNeeded()
         const messages = (await storage.fetchMessagesAround(roomId, messageId, before, after)) || []
         // 替换消息中的 rkey
-        for (const message of messages) {
-            await processMessageRkey(message)
-        }
+        await Promise.all(messages.map((message) => processMessageRkey(message)))
         callback(messages)
     },
     async markMessageUnread(roomId: number, messageId: string, callback: (unreadCount: number) => void) {
@@ -2044,9 +2036,7 @@ const adapter: typeof oicqAdapter = {
         await refreshRkeyIfNeeded()
         const messages =
             (await storage.fetchMessagesBySender(roomId, String(senderId), pagination, 20, snapshotTime)) || []
-        for (const message of messages) {
-            await processMessageRkey(message)
-        }
+        await Promise.all(messages.map((message) => processMessageRkey(message)))
         callback(messages)
     },
     async searchMessages(
@@ -2070,9 +2060,7 @@ const adapter: typeof oicqAdapter = {
                 startTime,
                 endTime,
             )) || []
-        for (const message of messages) {
-            await processMessageRkey(message)
-        }
+        await Promise.all(messages.map((message) => processMessageRkey(message)))
         callback(messages)
     },
     addRoom(room: Room) {
