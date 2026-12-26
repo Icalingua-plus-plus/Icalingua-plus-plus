@@ -15,6 +15,7 @@ import getWinUrl from '../../utils/getWinUrl'
 import createPlusOneMessage from '../../utils/createPlusOneMessage'
 import { newIcalinguaWindow } from '../../utils/IcalinguaWindow'
 import atCache from '../utils/atCache'
+import { roomMenuLabel } from '../utils/roomMenuLabel'
 import { getConfig, saveConfigFile } from '../utils/configManager'
 import exit from '../utils/exit'
 import exportContacts from '../utils/exportContacts'
@@ -1426,7 +1427,7 @@ export const updateAppMenu = async () => {
                 : selectedRoom.roomName
         menu.append(
             new MenuItem({
-                label: `${roomName}(${Math.abs(selectedRoom.roomId)})`,
+                label: roomMenuLabel(roomName, selectedRoom.roomId),
                 submenu: await buildRoomMenu(selectedRoom),
             }),
         )
