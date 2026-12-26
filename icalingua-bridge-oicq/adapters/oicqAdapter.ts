@@ -1217,6 +1217,19 @@ const processMessageRkey = async (message: Message): Promise<void> => {
     }
 }
 
+// 历史页一次可能包含多张 NT 图片；并发处理但限制凭据刷新请求，避免 Promise.all 瞬间打满 QQ 接口。
+const RKEY_CONCURRENCY = 4
+const processMessagesRkey = async (messages: Message[]): Promise<void> => {
+    let next = 0
+    const worker = async () => {
+        while (next < messages.length) {
+            const index = next++
+            await processMessageRkey(messages[index])
+        }
+    }
+    await Promise.all(Array.from({ length: Math.min(RKEY_CONCURRENCY, messages.length) }, () => worker()))
+}
+
 const adapter = {
     isMessageSearchIndexReady: () => storage?.isMessageSearchIndexReady?.() === true,
     validateMessageSearchIndex: () => storage?.validateMessageSearchIndex?.() || Promise.resolve(),
@@ -2028,7 +2041,7 @@ const adapter = {
         }
         const messages = (await storage.fetchMessages(roomId, options || {}, 20)) || []
         // 替换消息中的 rkey
-        await Promise.all(messages.map((message) => processMessageRkey(message)))
+        await processMessagesRkey(messages)
         if (messages.length && initialPage) {
             void reportLatestMessageRead(roomId, messages).catch(console.error)
         }
@@ -2043,7 +2056,7 @@ const adapter = {
     ) {
         const messages = (await storage.fetchImageMessages(roomId, pagination, 30, endTime)) || []
         // 替换消息中的 rkey
-        await Promise.all(messages.map((message) => processMessageRkey(message)))
+        await processMessagesRkey(messages)
         callback(messages)
     },
     async fetchMessagesAround(
@@ -2056,7 +2069,7 @@ const adapter = {
     ) {
         const messages = (await storage.fetchMessagesAround(roomId, messageId, before, after)) || []
         // 替换消息中的 rkey
-        await Promise.all(messages.map((message) => processMessageRkey(message)))
+        await processMessagesRkey(messages)
         callback(messages)
     },
     async markMessageUnread(roomId: number, messageId: string, callback: (unreadCount: number) => void) {
@@ -2094,7 +2107,7 @@ const adapter = {
         const messages =
             (await storage.fetchMessagesBySender(roomId, String(senderId), pagination, 20, snapshotTime)) || []
         // 替换消息中的 rkey
-        await Promise.all(messages.map((message) => processMessageRkey(message)))
+        await processMessagesRkey(messages)
         callback(messages)
     },
     async searchMessages(
@@ -2118,7 +2131,7 @@ const adapter = {
                 endTime,
             )) || []
         // 替换消息中的 rkey
-        await Promise.all(messages.map((message) => processMessageRkey(message)))
+        await processMessagesRkey(messages)
         callback(messages)
     },
     reLogin() {

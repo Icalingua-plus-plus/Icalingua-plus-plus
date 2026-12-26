@@ -276,6 +276,19 @@ const processMessageRkey = async (message: Message): Promise<void> => {
     }
 }
 
+// 历史页一次可能包含多张图片；限制并发刷新，避免批量补凭据时向 Milky/QQ 突发请求。
+const RKEY_CONCURRENCY = 4
+const processMessagesRkey = async (messages: Message[]): Promise<void> => {
+    let next = 0
+    const worker = async () => {
+        while (next < messages.length) {
+            const index = next++
+            await processMessageRkey(messages[index])
+        }
+    }
+    await Promise.all(Array.from({ length: Math.min(RKEY_CONCURRENCY, messages.length) }, () => worker()))
+}
+
 const initStorage = async () => {
     try {
         switch (loginForm.storageType) {
@@ -1594,7 +1607,7 @@ const adapter: typeof oicqAdapter = {
         clients.messageSuccess(`已拉取 ${totalCount} 条消息`)
         await refreshRkeyIfNeeded()
         const messages = (await storage.fetchMessages(roomId, {}, currentLoadedMessagesCount + 20)) || []
-        await Promise.all(messages.map((message) => processMessageRkey(message)))
+        await processMessagesRkey(messages)
         clients.setMessages(roomId, messages)
     },
     async getFriendsFallback(cb) {
@@ -1966,7 +1979,7 @@ const adapter: typeof oicqAdapter = {
         await refreshRkeyIfNeeded()
         const messages = (await storage.fetchMessages(roomId, options || {}, 20)) || []
         // 替换消息中的 rkey
-        await Promise.all(messages.map((message) => processMessageRkey(message)))
+        await processMessagesRkey(messages)
         if (messages.length && initialPage) {
             void reportLatestMessageRead(roomId, messages).catch(console.error)
         }
@@ -1983,7 +1996,7 @@ const adapter: typeof oicqAdapter = {
         await refreshRkeyIfNeeded()
         const messages = (await storage.fetchImageMessages(roomId, pagination, 30, endTime)) || []
         // 替换消息中的 rkey
-        await Promise.all(messages.map((message) => processMessageRkey(message)))
+        await processMessagesRkey(messages)
         callback(messages)
     },
     async fetchMessagesAround(
@@ -1998,7 +2011,7 @@ const adapter: typeof oicqAdapter = {
         await refreshRkeyIfNeeded()
         const messages = (await storage.fetchMessagesAround(roomId, messageId, before, after)) || []
         // 替换消息中的 rkey
-        await Promise.all(messages.map((message) => processMessageRkey(message)))
+        await processMessagesRkey(messages)
         callback(messages)
     },
     async markMessageUnread(roomId: number, messageId: string, callback: (unreadCount: number) => void) {
@@ -2036,7 +2049,7 @@ const adapter: typeof oicqAdapter = {
         await refreshRkeyIfNeeded()
         const messages =
             (await storage.fetchMessagesBySender(roomId, String(senderId), pagination, 20, snapshotTime)) || []
-        await Promise.all(messages.map((message) => processMessageRkey(message)))
+        await processMessagesRkey(messages)
         callback(messages)
     },
     async searchMessages(
@@ -2060,7 +2073,7 @@ const adapter: typeof oicqAdapter = {
                 startTime,
                 endTime,
             )) || []
-        await Promise.all(messages.map((message) => processMessageRkey(message)))
+        await processMessagesRkey(messages)
         callback(messages)
     },
     addRoom(room: Room) {
