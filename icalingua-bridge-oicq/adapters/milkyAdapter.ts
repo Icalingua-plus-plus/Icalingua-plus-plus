@@ -1244,7 +1244,9 @@ const adapter: typeof oicqAdapter = {
             const fileUri = getUploadedFileUri(file.path)
             const fileName = getUploadedFileName(file.path)
             if (!fileUri || !fileName) {
-                clients.messageError('文件上传失败：找不到已上传的文件')
+                const errMsg = '文件上传失败：找不到已上传的文件'
+                clients.messageError(errMsg)
+                clients.sendMessageFailed({ roomId, fileHash: file.path, error: errMsg })
                 clients.closeLoading()
                 return
             }
@@ -1255,7 +1257,9 @@ const adapter: typeof oicqAdapter = {
                         clients.messageSuccess('文件上传成功')
                     })
                     .catch((e) => {
-                        clients.messageError('文件上传失败 ' + e.message)
+                        const errMsg = '文件上传失败 ' + e.message
+                        clients.messageError(errMsg)
+                        clients.sendMessageFailed({ roomId, fileHash: file.path, error: errMsg })
                         console.error(e)
                     })
                     .finally(() => {
@@ -1269,7 +1273,9 @@ const adapter: typeof oicqAdapter = {
                         clients.messageSuccess('文件上传成功')
                     })
                     .catch((e) => {
-                        clients.messageError('文件上传失败 ' + e.message)
+                        const errMsg = '文件上传失败 ' + e.message
+                        clients.messageError(errMsg)
+                        clients.sendMessageFailed({ roomId, fileHash: file.path, error: errMsg })
                         console.error(e)
                     })
                     .finally(() => {
