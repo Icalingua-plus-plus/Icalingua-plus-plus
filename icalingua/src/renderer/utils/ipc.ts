@@ -6,7 +6,8 @@ import type {
     FlashTransferResponse,
 } from '@icalingua/types/FlashTransfer'
 import Aria2Config from '@icalingua/types/Aria2Config'
-import AllConfig from '@icalingua/types/AllConfig'
+import type AllConfig from '@icalingua/types/AllConfig'
+import type { Wallpaper, WallpaperAction } from '@icalingua/types/AllConfig'
 import AtCacheItem from '@icalingua/types/AtCacheElem'
 import ChatGroup from '@icalingua/types/ChatGroup'
 import IgnoreChatInfo from '@icalingua/types/IgnoreChatInfo'
@@ -125,6 +126,9 @@ const ipc = {
     },
     async getNTPicURLbyFileid(fileId: string, appid: string): Promise<string> {
         return await ipcRenderer.invoke('getNTPicURLbyFileid', fileId, appid)
+    },
+    async wallpaper(action: WallpaperAction): Promise<Wallpaper> {
+        return ipcRenderer.invoke('wallpaper:action', action)
     },
     async getSettings(): Promise<AllConfig> {
         return await ipcRenderer.invoke('getSettings')

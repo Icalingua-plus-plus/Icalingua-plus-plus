@@ -4,6 +4,7 @@ import { createBot, logOut } from './ipc/botAndStorage'
 import { getConfig } from './utils/configManager'
 import { startNoctaliaServer, stopNoctaliaServer } from './utils/noctaliaServer'
 import repl from 'repl'
+import { registerWallpaper } from './ipc/wallpaper'
 
 require('./utils/configManager')
 require('./ipc/system')
@@ -12,6 +13,7 @@ require('./ipc/openImage')
 app.setAppUserModelId('Icalingua++')
 app.setAsDefaultProtocolClient('icalingua')
 startNoctaliaServer()
+registerWallpaper()
 protocol.registerBufferProtocol('jsbridge', () => {})
 if (process.env.NODE_ENV === 'development')
     protocol.registerFileProtocol('file', (request, cb) => {

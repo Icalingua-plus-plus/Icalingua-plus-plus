@@ -31,12 +31,12 @@ export function getThemeBackgroundColor() {
 }
 
 /** 向支持主题的应用页面广播，排除固定浅色的登录页和外部网页。 */
-function sendThemeToWindows(channel: string, theme?: string) {
+export function sendThemeToWindows(channel: string, ...args: unknown[]) {
     const appUrl = new URL(getWinUrl()).href.split('#')[0]
     for (const win of BrowserWindow.getAllWindows()) {
         if (win.isDestroyed()) continue
         const [url, route] = win.webContents.getURL().split('#')
-        if (url === appUrl && route?.split('?')[0] !== '/login') win.webContents.send(channel, theme)
+        if (url === appUrl && route?.split('?')[0] !== '/login') win.webContents.send(channel, ...args)
     }
 }
 
@@ -46,7 +46,7 @@ export function refreshTheme() {
 
 export function useTheme(theme: string) {
     syncNativeThemeSource()
-    sendThemeToWindows('theme:use', theme)
+    sendThemeToWindows('theme:use', theme, configMgr.getConfig().uiStyle)
 }
 
 ipcMain.on('theme:list-complete', (_, list) => {

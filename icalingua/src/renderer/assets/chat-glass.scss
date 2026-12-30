@@ -1,0 +1,983 @@
+@use './glass-material' as *;
+@use './glass-popups';
+@use './glass-windows';
+
+.glass-chat > .conversation-pane {
+    display: contents;
+}
+
+[data-chat-glass] .glass-chat {
+    --room-list-header-height: 64px;
+    // Prevent focus or scrollIntoView from moving the outer panes on a room change.
+    &,
+    .chat-area,
+    .vac-col-messages {
+        overflow: clip;
+    }
+    @include glass-wallpaper;
+
+    .chat-groups-container,
+    .rooms-panel,
+    .vac-card-window,
+    .chat-window-main,
+    &.chat-window-root > .vac-col-messages,
+    .chat-stickers {
+        color: var(--glass-text);
+        --panel-color-name: var(--glass-text);
+        --panel-color-desc: var(--glass-muted);
+        --panel-color-timestamp: var(--glass-muted);
+        --panel-color-username: var(--glass-muted);
+        --panel-color-icon: var(--glass-muted);
+        --panel-header-bg: transparent;
+        --chat-header-color-name: var(--glass-text);
+        --chat-header-color-info: var(--glass-muted);
+        --chat-color: var(--glass-text);
+        --chat-color-placeholder: var(--glass-muted);
+        --chat-color-caret: var(--glass-accent);
+        --chat-icon-color-menu: var(--glass-text);
+        --chat-icon-color-toggle: var(--glass-text);
+        --chat-icon-color-loudspeaker: var(--glass-text);
+        --chat-icon-color-folder: var(--glass-text);
+        --chat-icon-color-album: var(--glass-text);
+        --chat-icon-color-message-star: var(--glass-text);
+        --chat-icon-color-emoji: var(--glass-text);
+        --chat-icon-color-paperclip: var(--glass-text);
+        --chat-icon-color-microphone: var(--glass-text);
+        --chat-icon-color-send: #072f4a;
+        --chat-icon-color-send-disabled: #395467;
+        --chat-message-color: var(--glass-text);
+        --chat-message-color-username: var(--glass-muted);
+        --chat-message-color-timestamp: var(--glass-muted);
+        --chat-message-bg-color: var(--glass-received);
+        --chat-message-bg-color-me: var(--glass-sent);
+        --chat-message-bg-color-selected: color-mix(in srgb, var(--glass-accent) 28%, var(--glass-received));
+        --chat-message-color-tag: var(--glass-accent);
+    }
+
+    .conversation-pane {
+        @include liquid-bar(24px);
+        position: relative;
+        z-index: 3;
+        display: flex;
+        min-width: 0;
+        margin: var(--glass-gap) 0 var(--glass-gap) var(--glass-gap);
+        &.is-single {
+            flex: 1;
+            margin-right: var(--glass-gap);
+            .rooms-panel {
+                max-width: none;
+            }
+        }
+    }
+
+    .chat-groups-container,
+    .panel.rooms-panel {
+        background: transparent;
+        overflow: hidden;
+        height: 100%;
+    }
+    .chat-groups-container {
+        position: relative;
+        padding-top: 0;
+        flex-shrink: 0;
+        border-radius: 24px 0 0 24px;
+        &::after {
+            content: '';
+            position: absolute;
+            inset: 8px 0 8px auto;
+            width: 1px;
+            background: linear-gradient(transparent, var(--glass-line) 12%, var(--glass-line) 88%, transparent);
+            pointer-events: none;
+        }
+        > .head {
+            display: grid;
+            place-items: center;
+            flex: 0 0 var(--room-list-header-height);
+            .el-avatar {
+                display: block;
+            }
+        }
+    }
+    .panel.rooms-panel {
+        border-radius: 0 24px 24px 0;
+    }
+    .panel.rooms-panel:first-child {
+        border-radius: 24px;
+    }
+    // Keep the transparent drag target above the list, without painting a divider.
+    .conversation-pane > .multipane-resizer {
+        flex-shrink: 0;
+        z-index: 4;
+    }
+    .rooms-panel.avatar-only .chat-room-row {
+        // Match the virtual list's 70px row without changing the scroll stride.
+        width: 70px;
+        margin-inline: auto;
+        padding-inline: 0;
+        .entry {
+            justify-content: center;
+        }
+        .left > .el-badge {
+            margin-left: 0;
+        }
+        .avatar-only-unread {
+            // Keep long counts inside the 80px panel without moving short badges.
+            translate: min(0px, 32px - 100%) 0;
+        }
+    }
+
+    .chat-groups-container .custom-scrollbar-group-thumb {
+        background: var(--glass-line);
+    }
+
+    .chat-nav-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 58px;
+        margin: 2px 5px;
+        gap: 3px;
+        border-radius: 12px;
+        color: var(--glass-text);
+        font-weight: 400;
+        line-height: 16px;
+
+        > br {
+            display: none;
+        }
+        .icon-wrapper {
+            display: grid;
+            place-items: center;
+            width: 24px;
+            height: 24px;
+        }
+        .icon-wrapper > i {
+            font-size: 21px;
+        }
+        .icon-wrapper > svg {
+            width: 22px;
+            height: 22px;
+        }
+        .redPoint {
+            background: #d9294c;
+            font-variant-numeric: tabular-nums;
+        }
+        &:not(.selected):hover {
+            background: color-mix(in srgb, var(--glass-hover) 35%, transparent);
+        }
+        &.selected {
+            color: var(--glass-accent);
+            background: color-mix(in srgb, var(--glass-selected) 42%, transparent);
+        }
+    }
+
+    .chat-nav-label {
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .rooms-panel {
+        > .root {
+            height: 100%;
+            border: 0;
+        }
+        .head {
+            background: transparent;
+            .el-avatar {
+                display: block;
+            }
+            $search: "%3Ccircle cx='10.5' cy='10.5' r='7.5'/%3E%3Cpath d='m16 16 5 5'/%3E";
+            .el-input__prefix .el-icon-search {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                @include glass-icon($search, 16px);
+            }
+            .room-search-toggle {
+                @include glass-icon($search);
+            }
+            .global-message-search-icon {
+                > i {
+                    display: none;
+                }
+                @include glass-icon(
+                    "%3Cpath d='M9 17H7l-4.5 3V5A2 2 0 0 1 4.5 3H17a2 2 0 0 1 2 2v4M7 8h7M7 12h3'/%3E%3Ccircle cx='15.5' cy='15' r='4.5'/%3E%3Cpath d='m19 18.5 2.5 2.5'/%3E"
+                );
+            }
+            .el-icon-user {
+                @include glass-icon(
+                    "%3Ccircle cx='12' cy='7.5' r='4.5'/%3E%3Cpath d='M3.5 21v-1.5A4.5 4.5 0 0 1 8 15h8a4.5 4.5 0 0 1 4.5 4.5V21'/%3E"
+                );
+            }
+            .el-icon-delete {
+                @include glass-icon(
+                    "%3Cpath d='M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7'/%3E"
+                );
+            }
+            .icon-button {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                height: 32px;
+                color: var(--glass-muted);
+            }
+            .el-input__inner {
+                border: 0;
+                border-radius: 22px;
+                background: var(--glass-field);
+                color: var(--glass-text);
+                box-shadow:
+                    inset 0 1px 3px rgb(10 29 45 / 12%),
+                    0 1px 0 #ffffff4d;
+                &:focus {
+                    box-shadow: inset 0 0 0 2px var(--glass-accent);
+                }
+            }
+            .el-input__prefix {
+                width: 25px;
+                justify-content: center;
+                display: flex;
+                align-items: center;
+                color: var(--glass-muted);
+            }
+        }
+        .chat-room-row {
+            margin: 0 7px;
+            padding: 0 9px;
+            border-radius: 16px;
+            transition: none;
+            .entry {
+                border: none;
+            }
+            .left {
+                display: flex;
+                padding-top: 0;
+            }
+            .avatar-container,
+            .icon,
+            .right .el-badge {
+                display: flex;
+                align-items: center;
+            }
+            .left > .el-badge,
+            .right .el-badge {
+                margin-top: 0;
+            }
+            .flex {
+                align-items: center;
+            }
+            .l1 {
+                line-height: 20px;
+            }
+            .withoutdesc:has(+ .has-preview) {
+                margin-block: 0;
+            }
+            .withoutdesc + .flex:not(.has-preview) {
+                display: none;
+            }
+            .desc {
+                line-height: 18px;
+            }
+            .right {
+                min-width: 0;
+                flex: 1;
+                margin-left: 12px;
+            }
+            .name {
+                font-size: 15px;
+                font-weight: 600;
+            }
+            .timestamp {
+                font-variant-numeric: tabular-nums;
+            }
+            &:not(.selected):hover {
+                background: color-mix(in srgb, var(--glass-hover) 55%, transparent);
+            }
+            &.selected {
+                background: var(--glass-selected);
+                box-shadow: inset 0 0 0 1px #ffffff38;
+            }
+            .el-badge__content {
+                border-color: transparent;
+            }
+            .el-badge__content--info {
+                background: var(--glass-field);
+                color: var(--glass-text);
+            }
+        }
+        .custom-scrollbar-thumb {
+            background: var(--glass-line);
+        }
+    }
+
+    &.history-window > .vac-card-window,
+    .chat-area > .vac-card-window,
+    .vac-container-scroll {
+        background: transparent;
+        box-shadow: none;
+    }
+
+    &.history-window {
+        height: 100vh;
+        > .vac-card-window {
+            display: flex;
+            min-height: 0;
+            height: 100%;
+        }
+    }
+    .vac-col-messages {
+        --glass-bar: 58px;
+        --glass-top-space: calc(var(--glass-bar) + 2 * var(--glass-gap));
+        --glass-bottom-space: var(--glass-footer-height, 0px);
+        container: glass-room / inline-size;
+        background: transparent;
+    }
+    .vac-room-header {
+        @include liquid-bar(20px);
+        top: var(--glass-gap);
+        left: var(--glass-gap);
+        width: calc(100% - 2 * var(--glass-gap));
+        height: var(--glass-bar);
+        border: 0;
+        .vac-room-wrapper {
+            padding: 0 12px;
+        }
+        .vac-room-avatar {
+            width: 38px;
+            min-width: 38px;
+            height: 38px;
+            min-height: 38px;
+            margin-right: 10px;
+            box-shadow: 0 0 0 1px #ffffff70;
+        }
+        .vac-room-wrapper,
+        .vac-room-actions-group {
+            box-sizing: border-box;
+        }
+        .vac-room-actions-group {
+            flex-shrink: 0;
+        }
+        .vac-room-name {
+            font-size: 16px;
+            font-weight: 600;
+        }
+        .vac-room-info {
+            font-size: 12px;
+        }
+    }
+    .vac-container-scroll {
+        // Keep both glass bars inside the scroll viewport's painted area.
+        margin-top: 0;
+        min-height: 0;
+        box-sizing: border-box;
+        // A real footer reserves space even before the first measurement.
+        // Extend the viewport underneath it and balance that overlap with scrollable content.
+        padding-top: var(--glass-top-space);
+        margin-bottom: calc(-1 * var(--glass-bottom-space));
+        scrollbar-gutter: stable;
+        overscroll-behavior: contain;
+        &::after {
+            content: '';
+            display: block;
+            height: var(--glass-bottom-space);
+            overflow-anchor: none;
+        }
+        scroll-padding-block: var(--glass-top-space) var(--glass-bottom-space);
+        // Fade inside the glass so no text fragments escape through the outer gutters.
+        --fade-bottom: min(var(--glass-gap), var(--glass-bottom-space));
+        mask-image: linear-gradient(
+            to bottom,
+            transparent var(--glass-gap),
+            black calc(var(--glass-gap) + 26px),
+            black calc(100% - 3 * var(--fade-bottom)),
+            transparent calc(100% - var(--fade-bottom))
+        );
+
+        scrollbar-width: thin;
+        scrollbar-color: var(--glass-line) transparent;
+    }
+
+    .vac-room-footer {
+        position: relative;
+        flex: none;
+        box-shadow: none;
+        pointer-events: none;
+        > * {
+            pointer-events: auto;
+        }
+
+        .vac-reply-container,
+        .vac-forward-container,
+        .vac-attached-images-bar,
+        .vac-edit-notice {
+            @include liquid-bar(16px);
+            --chat-icon-color-close-outline: var(--glass-text);
+            width: auto;
+            margin: 4px var(--glass-gap) 0;
+            padding: 8px 12px;
+            border: 0;
+        }
+        .vac-icon-reply .vac-svg-button {
+            width: 28px;
+            height: 28px;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            &:hover {
+                background: var(--glass-hover);
+                transform: none;
+                opacity: 1;
+            }
+            svg {
+                width: 17px;
+                height: 17px;
+            }
+        }
+        .vac-edit-notice {
+            font-size: 12px;
+            padding-bottom: 8px;
+        }
+        .vac-reply-container {
+            --chat-message-color-reply-username: var(--glass-accent);
+            --chat-message-color-reply-content: var(--glass-muted);
+        }
+        .vac-reply-info {
+            border-left: 3px solid var(--glass-accent);
+            padding-left: 9px;
+        }
+        .vac-reply-box,
+        .vac-forward-box {
+            background: transparent;
+            padding: 0;
+        }
+    }
+
+    .vac-room-footer .vac-forward-container {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: 'counter close' 'actions actions';
+        gap: 4px 8px;
+        padding: 6px 10px 10px;
+
+        .vac-selected-counter {
+            grid-area: counter;
+            position: static;
+            padding: 0 5px;
+            background: transparent;
+            box-shadow: none;
+            color: var(--glass-text);
+            font-size: 13px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+        .vac-icon-forward {
+            grid-area: close;
+            margin: 0;
+            button {
+                width: 28px;
+                height: 28px;
+                align-items: center;
+                justify-content: center;
+                border-radius: 50%;
+                &:hover {
+                    background: var(--glass-hover);
+                    transform: none;
+                }
+                &:focus-visible {
+                    outline: 2px solid var(--glass-accent);
+                }
+            }
+            svg {
+                width: 17px;
+                height: 17px;
+            }
+        }
+        .vac-forward-box {
+            grid-area: actions;
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 6px;
+            overflow: visible;
+        }
+        .el-button {
+            min-width: 0;
+            margin: 0;
+            padding: 9px 0;
+            background: var(--glass-field);
+            color: var(--glass-text);
+            border: 1px solid #ffffff38;
+            border-radius: 11px;
+            font-size: 13px;
+            font-weight: 500;
+            transition: background 120ms ease;
+            &:hover:not(:disabled) {
+                background: var(--glass-overlay);
+            }
+            &:focus-visible {
+                outline: 2px solid var(--glass-accent);
+            }
+            &:disabled {
+                opacity: 0.5;
+            }
+            &.el-button--danger {
+                color: var(--glass-danger);
+                background: color-mix(in srgb, var(--glass-danger) 9%, var(--glass-field));
+            }
+        }
+    }
+    @container glass-room (max-width: 665px) {
+        .vac-room-footer .vac-forward-container .vac-forward-box {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+    @container glass-room (max-width: 335px) {
+        .vac-room-footer .vac-forward-container .el-button {
+            font-size: 12px;
+        }
+        .vac-room-footer .vac-forward-container .el-button i {
+            display: none;
+        }
+        .vac-room-footer .vac-forward-container .el-button span {
+            margin: 0;
+        }
+    }
+    .vac-forward-container .vac-forward-box .el-icon-plus {
+        display: none;
+    }
+    .vac-forward-container .vac-forward-box .el-icon-plus + span {
+        margin: 0;
+    }
+
+    .vac-icon-scroll,
+    .vac-icon-last-message,
+    .vac-icon-last-at-message {
+        @include glass(50%, var(--glass-overlay));
+        --chat-icon-color-dropdown-scroll: var(--glass-text);
+        #vac-icon-dropdown {
+            fill: var(--glass-text);
+        }
+
+        .vac-messages-count {
+            top: -9px;
+            left: 50%;
+            translate: -50% 0;
+            box-sizing: border-box;
+            min-width: 20px;
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 10px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            background: #0665b6;
+            color: #fff;
+        }
+    }
+    .vac-icon-scroll {
+        bottom: calc(var(--glass-bottom-space) + 8px);
+    }
+    .vac-icon-last-message,
+    .vac-icon-last-at-message {
+        top: var(--glass-top-space);
+    }
+    .db-upgrade-banner {
+        top: var(--glass-top-space);
+    }
+    .vac-messages-container {
+        padding-inline: var(--glass-gap);
+    }
+    .vac-message-container {
+        min-width: 0;
+    }
+    .vac-message-sender-avatar .el-avatar {
+        box-shadow: 0 0 0 1px #ffffff59;
+    }
+    .vac-message-card {
+        border-radius: 14px;
+        box-shadow:
+            inset 0 0 0 1px #ffffff30,
+            0 2px 6px rgb(6 31 54 / 14%);
+        will-change: auto;
+        a {
+            color: var(--glass-accent);
+        }
+        &.vac-message-highlight {
+            box-shadow:
+                inset 0 0 0 1px #ffffff70,
+                0 3px 9px #07243c33;
+        }
+        .vac-text-username {
+            align-items: center;
+            line-height: 18px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .vac-text-timestamp {
+            font-variant-numeric: tabular-nums;
+        }
+        .glass-role {
+            font-size: 11px;
+            font-weight: 400;
+            white-space: nowrap;
+        }
+    }
+
+    // Highlight the row without covering media or replacing the selection outline.
+    .vac-message-box.vac-jump-target {
+        border-radius: 16px;
+        --jump-tint: color-mix(in srgb, var(--glass-accent) 38%, var(--glass-selected));
+    }
+    .vac-card-system.vac-jump-target {
+        --jump-tint: color-mix(in srgb, var(--glass-accent) 30%, var(--glass-overlay));
+    }
+    .vac-jump-target {
+        animation: glass-jump-row 3s ease-in-out;
+        @media (prefers-reduced-motion: reduce) {
+            animation-timing-function: step-end;
+        }
+    }
+
+    :is(.vac-message-card, .vac-card-system).vac-message-selected {
+        position: relative;
+        outline: 2px solid var(--glass-accent);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--glass-accent) 20%, transparent);
+        transition: none;
+
+        // Mark the corner opposite the sender, outside the image and text area.
+        &::after {
+            content: '';
+            position: absolute;
+            top: 1px;
+            right: -8px;
+            width: 17px;
+            height: 17px;
+            z-index: 2;
+            pointer-events: none;
+            border-radius: 50%;
+            background: #006ac2
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4 9l3.3 3.3L14 5.7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+                center / contain no-repeat;
+            box-shadow:
+                0 0 0 2px white,
+                0 2px 5px #082b5140;
+        }
+        &.vac-message-current::after {
+            right: auto;
+            left: -8px;
+        }
+    }
+    .vac-text-started,
+    .vac-card-date {
+        width: fit-content;
+        max-width: calc(100% - 40px);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+    }
+    .vac-card-info,
+    .vac-text-started,
+    .vac-room-empty > div {
+        background: var(--glass-overlay);
+        color: var(--glass-muted);
+        border-radius: 18px;
+        box-shadow: none;
+        padding: 4px 11px;
+        font-style: normal;
+    }
+    .vac-card-date,
+    .vac-text-started {
+        margin: 10px auto;
+        line-height: 16px;
+        background: var(--glass-received);
+        box-shadow: inset 0 0 0 1px #ffffff36;
+    }
+    .vac-line-new {
+        color: white;
+        text-shadow: 0 1px 3px #002342;
+        &::before,
+        &::after {
+            border-color: #ffffff85;
+        }
+    }
+    .vac-box-footer {
+        --bar-height: 52px;
+        background: transparent;
+        margin: var(--glass-gap);
+        padding: 0;
+        border: 0;
+        min-height: var(--bar-height);
+
+        &::before {
+            @include liquid-bar(22px);
+            content: '';
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+        .vac-textarea {
+            background: transparent;
+            border: 0;
+            position: relative;
+            align-self: center;
+            min-width: 0;
+            padding-inline: 18px 4px;
+            &::placeholder {
+                color: var(--glass-muted);
+                opacity: 0.85;
+            }
+            font-size: 15px;
+            box-shadow: none;
+        }
+        &:focus-within::before {
+            outline: 1px solid #ffffffa6;
+        }
+        &:has(.vac-textarea-outline)::before {
+            outline: 2px solid var(--glass-accent);
+        }
+        .vac-icon-textarea {
+            .vac-svg-button:not(.chat-send) svg {
+                width: 21px;
+                height: 21px;
+            }
+            align-self: flex-end;
+            align-items: center;
+            height: var(--bar-height);
+            margin: 0 8px 0 0;
+            .vac-svg-button:not(.chat-send) {
+                position: relative;
+            }
+            .vac-record-button {
+                align-self: center;
+            }
+        }
+        .chat-send {
+            position: relative;
+            border-radius: 50%;
+            margin-left: 6px;
+            background: linear-gradient(145deg, #c3f5ff, #71b8f7);
+            box-shadow:
+                inset 1px 1px 1px #ffffffc2,
+                inset -1px -1px 1px #5086ba80,
+                0 2px 6px #14385f33;
+            height: 36px;
+            max-height: none;
+            width: 36px;
+            align-items: center;
+            justify-content: center;
+            transition:
+                transform 150ms ease,
+                background 150ms ease;
+            svg {
+                margin: 0;
+                width: 20px;
+                height: 20px;
+            }
+            &:hover {
+                transform: scale(1.04);
+                opacity: 1;
+            }
+            &.vac-send-disabled {
+                background: var(--glass-field);
+                box-shadow: inset 0 0 0 1px var(--glass-line);
+                --chat-icon-color-send-disabled: var(--glass-muted);
+            }
+        }
+    }
+    .vac-box-footer .chat-suggestions {
+        @include glass(20px, var(--glass-overlay));
+        bottom: calc(100% + 10px);
+        left: 0;
+        max-width: calc(100% - 12px);
+        z-index: 4;
+        color: var(--glass-text);
+        li {
+            border-radius: 12px;
+        }
+        .selected {
+            background: var(--glass-hover);
+        }
+    }
+    .panel.sticker-bottom-container,
+    .sticker-panel-popup,
+    &.chat-window-root :is(.panel-right, .panel-bottom) {
+        @include liquid-bar(22px);
+        border: 0;
+        overflow: hidden;
+        margin: 0 var(--glass-gap) var(--glass-gap);
+        width: auto;
+    }
+    .sticker-panel-popup,
+    &.chat-window-root .panel-right {
+        margin: var(--glass-gap) var(--glass-gap) var(--glass-gap) 0;
+        height: calc(100% - 2 * var(--glass-gap));
+    }
+    .chat-stickers {
+        --panel-background: transparent;
+        --panel-color-sticker-type: var(--glass-muted);
+        --panel-color-sticker-type-selected: var(--glass-accent);
+        --panel-color-sticker-type-hover: var(--glass-text);
+        background: transparent;
+        height: 100%;
+        border: none;
+        .head,
+        .stickers_dir {
+            border-color: var(--glass-line);
+            background: transparent;
+        }
+        .head {
+            padding-inline: 14px;
+            font-size: 14px;
+            .opinion {
+                display: flex;
+                align-items: center;
+            }
+            .title {
+                display: flex;
+                align-items: center;
+                gap: clamp(7px, 1vw, 14px);
+                a {
+                    margin: 0;
+                    padding-block: 4px;
+                    border-top: 2px solid transparent;
+                    border-bottom: 2px solid transparent;
+                    white-space: nowrap;
+                    &.selected {
+                        font-weight: 600;
+                        border-bottom-color: currentColor;
+                    }
+                }
+            }
+        }
+        .subheader {
+            color: var(--glass-text);
+            font-size: 13px;
+            font-weight: 600;
+            small {
+                font-weight: 400;
+                color: var(--glass-muted);
+            }
+        }
+        .panel {
+            scrollbar-width: thin;
+            scrollbar-color: var(--glass-line) transparent;
+        }
+        .emoji-picker .category > img {
+            filter: brightness(0.65);
+        }
+        .emoji-picker {
+            --ep-color-bg: transparent !important;
+            --ep-color-border: var(--glass-line) !important;
+            --ep-color-sbg: var(--glass-field) !important;
+            --ep-color-active: var(--glass-accent) !important;
+            .emoji:hover {
+                background: transparent;
+                outline: 1px solid #999;
+                outline-offset: -1px;
+            }
+            --ep-color-text: var(--glass-text);
+        }
+    }
+    @media (max-width: 1200px) {
+        .sticker-panel-popup {
+            bottom: 76px;
+            margin: 0;
+            height: 60vh;
+            max-height: calc(100% - 96px);
+        }
+    }
+    @media (max-width: 768px) {
+        --glass-gap: 7px;
+        .vac-col-messages {
+            --glass-bar: 50px;
+        }
+    }
+    @container glass-room (max-width: 500px) {
+        .vac-room-header .vac-room-actions-group,
+        .vac-room-header .vac-room-actions {
+            gap: 2px;
+        }
+        .vac-room-header .vac-room-wrapper {
+            padding-inline: 6px;
+        }
+        .vac-room-header .vac-room-actions-group .vac-svg-button {
+            height: 28px;
+            width: 28px;
+        }
+        .vac-room-header .vac-room-avatar {
+            margin-right: 5px;
+        }
+        .vac-box-footer .vac-icon-textarea svg {
+            margin-inline: 4px;
+        }
+    }
+    @container glass-room (max-width: 380px) {
+        .vac-room-header .vac-room-avatar {
+            display: none;
+        }
+        .vac-box-footer .vac-icon-textarea svg {
+            margin-inline: 2px;
+            width: 19px;
+        }
+    }
+}
+
+[data-chat-glass][data-color-scheme='dark'] .glass-chat .rooms-panel .head .input {
+    .el-input__inner {
+        background: rgb(8 19 33 / 42%);
+        box-shadow: inset 0 0 0 1px rgb(224 241 255 / 13%);
+        &:focus {
+            box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--glass-accent) 78%, transparent);
+        }
+    }
+    .el-input__inner::placeholder,
+    .el-input__prefix,
+    .el-input__clear {
+        color: color-mix(in srgb, var(--glass-muted) 78%, transparent);
+    }
+    .el-input__clear:hover {
+        color: var(--glass-text);
+    }
+}
+
+[data-chat-glass][data-color-scheme='dark'] .chat-stickers .emoji-picker .category > img {
+    filter: brightness(1.65);
+}
+
+[data-chat-glass][data-color-scheme='dark']
+    .glass-chat
+    :is(.vac-icon-scroll, .vac-icon-last-message, .vac-icon-last-at-message) {
+    background-color: rgb(8 24 42 / 93%);
+    svg {
+        stroke: var(--chat-icon-color-dropdown-scroll);
+        stroke-width: 0.65;
+        stroke-linejoin: round;
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    [data-chat-glass] .glass-chat {
+        --glass-tint: var(--panel-background);
+        --glass-overlay: var(--panel-background);
+        --glass-bar-tint: var(--panel-background);
+        .vac-room-header,
+        .sticker-bottom-container,
+        .sticker-panel-popup,
+        &.chat-window-root :is(.panel-right, .panel-bottom),
+        .vac-box-footer::before,
+        .conversation-pane,
+        .vac-room-footer :is(.vac-reply-container, .vac-forward-container, .vac-attached-images-bar, .vac-edit-notice) {
+            backdrop-filter: none;
+        }
+        --glass-received: var(--panel-background);
+        --glass-sent: var(--chat-bg-color-input);
+        background: var(--chat-content-bg-color);
+    }
+}
+
+@keyframes glass-jump-row {
+    0%,
+    70% {
+        background-color: var(--jump-tint);
+    }
+}

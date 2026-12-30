@@ -7,10 +7,20 @@
         @drop="dropFiles"
     >
         <aside class="flash-sidebar" aria-label="闪传导航">
-            <button :class="['flash-nav', { active: tab === 'library' }]" :disabled="busy" @click="tab = 'library'">
+            <button
+                title="我的闪传"
+                :class="['flash-nav', { active: tab === 'library' }]"
+                :disabled="busy"
+                @click="tab = 'library'"
+            >
                 <i class="el-icon-collection" /><span>我的闪传</span><em>{{ records.length }}</em>
             </button>
-            <button :class="['flash-nav', { active: tab === 'create' }]" :disabled="busy" @click="tab = 'create'">
+            <button
+                title="新建闪传"
+                :class="['flash-nav', { active: tab === 'create' }]"
+                :disabled="busy"
+                @click="tab = 'create'"
+            >
                 <i class="el-icon-plus" /><span>新建闪传</span>
             </button>
         </aside>
@@ -86,7 +96,7 @@
                         row-key="fileset_id"
                         @row-dblclick="(record) => openDetail(record.fileset_id)"
                     >
-                        <el-table-column label="名称" min-width="200">
+                        <el-table-column label="名称" :min-width="columns.name">
                             <template slot-scope="scope"
                                 ><span class="flash-table-name"
                                     ><i class="el-icon-files" /><button
@@ -98,13 +108,13 @@
                                 ></template
                             >
                         </el-table-column>
-                        <el-table-column label="文件" width="65"
+                        <el-table-column label="文件" :width="columns.count"
                             ><template slot-scope="scope">{{ scope.row.file_count }}</template></el-table-column
                         >
-                        <el-table-column label="大小" width="100"
+                        <el-table-column label="大小" :width="columns.size"
                             ><template slot-scope="scope">{{ size(scope.row.total_size) }}</template></el-table-column
                         >
-                        <el-table-column label="有效期" width="120"
+                        <el-table-column label="有效期" :width="columns.expiry"
                             ><template slot-scope="scope"
                                 ><el-tag v-if="expired(scope.row)" type="info" size="mini" effect="plain">已过期</el-tag
                                 ><span
@@ -115,7 +125,12 @@
                                 ></template
                             ></el-table-column
                         >
-                        <el-table-column width="175" fixed="right" align="right">
+                        <el-table-column
+                            :width="columns.actions"
+                            :fixed="columns.fixed"
+                            class-name="flash-library-actions"
+                            align="right"
+                        >
                             <template slot-scope="scope">
                                 <el-button
                                     size="mini"
@@ -377,6 +392,7 @@
 </template>
 
 <script>
+import { glassEnabled } from '../utils/chatSurface'
 import ipc from '../utils/ipc'
 import FlashTransferShareDialog from '../components/FlashTransferShareDialog.vue'
 import { createRendererLifecycleScope } from '../utils/rendererLifecycleScope'
@@ -431,6 +447,12 @@ export default {
         }
     },
     computed: {
+        columns() {
+            // Glass uses a sticky action cell instead of Element's separately painted fixed table.
+            return glassEnabled.value
+                ? { name: 136, count: 54, size: 96, expiry: 96, actions: 138, fixed: false }
+                : { name: 200, count: 65, size: 100, expiry: 120, actions: 175, fixed: 'right' }
+        },
         busy() {
             return this.uploading || this.collecting
         },

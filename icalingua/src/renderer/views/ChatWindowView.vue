@@ -90,6 +90,7 @@
                 <transition name="vac-stickers-panel-bottom">
                     <div
                         v-show="panel"
+                        v-glass-lens="22"
                         class="panel-bottom"
                         :style="{ height: stickerPanelHeight + 'px' }"
                         ref="stickerPanel"
@@ -117,6 +118,7 @@
                     <div
                         :style="{ minWidth: '300px', width: '320px', maxWidth: '500px' }"
                         v-show="panel"
+                        v-glass-lens="22"
                         class="panel-right"
                         ref="stickerPanel"
                     >
@@ -148,6 +150,7 @@
         </el-dialog>
         <StickerMoveDialog ref="stickerMoveDialog" />
         <el-dialog
+            custom-class="file-choice-dialog"
             :title="tempFileName"
             :visible.sync="chooseFileTypeShown"
             :close-on-click-modal="false"
@@ -426,6 +429,7 @@ export default {
             try {
                 await this.$confirm(promptText, '删除消息', {
                     confirmButtonText: '删除',
+                    confirmButtonClass: 'popup-danger',
                     cancelButtonText: '取消',
                     type: 'warning',
                 })

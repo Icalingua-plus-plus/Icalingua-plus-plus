@@ -1,0 +1,462 @@
+@use './glass-material' as *;
+
+:root[data-chat-glass][data-color-scheme='dark'] .settings-page .nav-item.active {
+    background: rgb(8 66 105 / 78%);
+    color: #fff;
+
+    .nav-icon {
+        background: #096da5;
+        box-shadow: none;
+    }
+
+    .nav-copy small {
+        color: #d9efff;
+        opacity: 1;
+    }
+}
+
+// A window has no chat pane behind it. Paint the wallpaper once, outside its scrollable content.
+:root[data-chat-glass] #app.window-surface {
+    @include glass-wallpaper;
+    height: 100vh;
+    box-sizing: border-box;
+    --window-inset: var(--glass-gap);
+    padding: var(--window-inset);
+    position: relative;
+
+    // A filter on the window root would trap its dialogs below Element's body-level mask.
+    &::before {
+        content: '';
+        position: absolute;
+        inset: var(--window-inset);
+        pointer-events: none;
+        @include liquid-bar(20px, var(--glass-popup));
+    }
+
+    > :first-child {
+        position: relative;
+        background: transparent;
+        border-radius: 20px;
+        box-sizing: border-box;
+        height: 100%;
+        min-height: 0;
+        margin: 0;
+        color: var(--glass-text);
+        --chat-color: var(--glass-text);
+        --panel-color-name: var(--glass-text);
+        --panel-color-desc: var(--glass-muted);
+        --panel-color-icon: var(--glass-muted);
+        --panel-color-navi-bottom-bar: var(--glass-line);
+        --panel-item-bg-hover: var(--glass-hover);
+        --chat-header-bg-color: var(--glass-field);
+        --chat-header-color-name: var(--glass-text);
+        --chat-header-color-info: var(--glass-muted);
+        --panel-header-bg: var(--glass-field);
+        --panel-color-timestamp: var(--glass-muted);
+        --panel-item-bg: var(--popup-accent-fill);
+        --panel-color-sticker-type-selected: var(--glass-accent);
+        --chat-bg-color-input: var(--glass-field);
+        --chat-border-color: var(--glass-line);
+        --chat-border-style: 1px solid var(--glass-line);
+        --chat-color-placeholder: color-mix(in srgb, var(--glass-muted) 75%, transparent);
+        --settings-text: var(--glass-text);
+        --settings-muted: var(--glass-muted);
+        --settings-border: var(--glass-line);
+        --settings-accent: var(--glass-accent);
+        --settings-panel: var(--glass-field);
+    }
+    .settings-page .el-radio-button__orig-radio:checked + .el-radio-button__inner {
+        background: var(--popup-action);
+        border-color: var(--popup-action);
+        color: white;
+        box-shadow: -1px 0 0 var(--popup-action);
+    }
+    .settings-page .el-switch {
+        flex-shrink: 0;
+
+        .el-switch__core {
+            // Fractional zoom rounds borders to device pixels. Keep the track borderless
+            // and use the same inset at either end, independent of the rendered width.
+            border: 0;
+            background-color: color-mix(in srgb, var(--glass-muted) 32%, transparent);
+            box-shadow: inset 0 1px 2px #05223a24;
+            transition: background-color 160ms ease;
+
+            &::after {
+                top: 50%;
+                left: 2px;
+                margin-left: 0;
+                transform: translateY(-50%);
+                background-color: #fff;
+                box-shadow:
+                    0 1px 3px #05223a40,
+                    0 0 0 0.5px #05223a0f;
+                transition: left 160ms cubic-bezier(0.2, 0, 0, 1);
+            }
+        }
+
+        &.is-checked .el-switch__core {
+            background-color: color-mix(in srgb, var(--glass-accent) 25%, #0076bd);
+            &::after {
+                left: calc(100% - 18px);
+            }
+        }
+
+        .el-switch__input:focus-visible + .el-switch__core {
+            outline: 2px solid var(--glass-accent);
+            outline-offset: 3px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .el-switch__core,
+            .el-switch__core::after {
+                transition: none;
+            }
+        }
+    }
+
+    .tool-window {
+        overflow: auto;
+        padding: 14px 18px;
+        overflow-wrap: anywhere;
+        > p:first-child {
+            margin-top: 0;
+        }
+        .dialog-footer {
+            position: static;
+            margin: 14px auto 0;
+            padding-bottom: 0;
+        }
+        > h1 {
+            font-size: 19px;
+        }
+        .item {
+            margin-inline: 0;
+        }
+    }
+    .image-gallery .mode-selector {
+        .el-radio-button__inner {
+            color: var(--glass-text);
+            background: transparent;
+            border-color: var(--glass-line);
+            &:hover {
+                background: var(--glass-hover);
+            }
+        }
+        .el-radio-button.is-active .el-radio-button__inner {
+            background: var(--popup-action);
+            border-color: var(--popup-action);
+            color: #fff;
+            box-shadow: none;
+        }
+    }
+    .message-search,
+    .image-gallery {
+        .search-header,
+        .gallery-header {
+            font-weight: 600;
+        }
+        .result-item:hover {
+            background: var(--glass-hover);
+        }
+        .search-bar {
+            flex-wrap: wrap;
+        }
+        .keyword-input {
+            min-width: min(140px, 100%);
+        }
+        .date-range-picker {
+            flex-shrink: 1;
+            max-width: 100%;
+        }
+        .el-range-input {
+            background: transparent;
+            color: var(--glass-text);
+        }
+    }
+
+    @media (max-height: 360px) {
+        --window-inset: 5px;
+        .tool-window {
+            padding: 10px 12px;
+        }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+        background: var(--panel-background);
+        &::before {
+            backdrop-filter: none;
+            background: var(--panel-background);
+        }
+    }
+}
+
+// The workspace already owns one backdrop. Keep its scrollable panes on that layer.
+:root[data-chat-glass] {
+    :is(.flash-theme, .favorites-manager) {
+        --favorites-background: transparent;
+        --favorites-surface: transparent;
+        --favorites-line: var(--glass-line);
+        --favorites-text: var(--glass-text);
+        --favorites-muted: var(--glass-muted);
+        --favorites-accent: var(--glass-accent);
+        --favorites-soft-accent: var(--popup-accent-fill);
+        --flash-surface: transparent;
+        --flash-border: 1px solid var(--glass-line);
+        --flash-text: var(--glass-text);
+        --flash-muted: var(--glass-muted);
+        --flash-soft: var(--popup-accent-fill);
+        --flash-accent: var(--glass-accent);
+        --chat-message-bg-color: var(--glass-field);
+        --chat-message-color: var(--glass-text);
+        --chat-footer-bg-color-tag-active: var(--glass-field);
+        --chat-footer-bg-color-reply: var(--glass-field);
+
+        :is(.flash-nav, .favorites-nav) {
+            border-radius: 11px;
+            &.active {
+                background: var(--popup-accent-fill);
+                color: var(--glass-accent);
+                font-weight: 600;
+            }
+        }
+        :is(.flash-nav, .favorites-nav, .favorite-row-open, .flash-table-name button) {
+            font-family: inherit;
+        }
+        :is(.el-button--text, .el-button--default).is-disabled {
+            opacity: 1;
+            color: color-mix(in srgb, var(--glass-muted) 62%, transparent);
+        }
+        .el-button--primary.is-plain:disabled {
+            border-color: var(--glass-line);
+            background: var(--glass-field);
+            color: var(--glass-muted);
+        }
+        :is(.el-table__body-wrapper, .flash-folder-pane, .favorites-list, .favorite-detail, .favorites-groups) {
+            scrollbar-width: thin;
+            scrollbar-color: var(--glass-line) transparent;
+        }
+    }
+
+    .favorites-manager {
+        .favorites-list-toolbar,
+        .favorites-selection-bar,
+        .favorite-detail {
+            background: transparent;
+        }
+        .favorite-row {
+            border-left: 0;
+            margin-inline: 5px;
+            border-bottom-color: transparent;
+            border-radius: 12px;
+            &:hover {
+                background: var(--glass-hover);
+            }
+            &.selected {
+                background: var(--glass-selected);
+            }
+            &.checked {
+                background: var(--popup-accent-fill);
+            }
+        }
+        .favorite-row-meta > span:first-child {
+            border-radius: 6px;
+        }
+        .favorite-detail-header {
+            background: transparent;
+        }
+        .favorite-detail-meta {
+            color: var(--glass-muted);
+        }
+        .favorite-detail-actions .favorite-delete-button:not(:disabled) {
+            color: var(--glass-danger);
+        }
+        .favorite-detail-body :is(.favorite-link-card, .favorite-file-card, .favorite-video-placeholder) {
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .favorites-selection-bar {
+            flex-wrap: wrap;
+            gap: 6px;
+            padding: 6px 12px;
+        }
+        .favorites-selection-actions {
+            gap: 8px;
+        }
+        .favorites-search-row .el-input {
+            min-width: 0;
+        }
+        .favorites-filters .el-select {
+            width: 0;
+        }
+        .favorites-filters .el-input__inner {
+            padding-left: 9px;
+            padding-right: 26px;
+        }
+    }
+
+    :is(.flash-theme, .flash-dialog) {
+        .el-table,
+        .el-table tr,
+        .el-table th.el-table__cell,
+        .el-tree {
+            background: transparent;
+            color: var(--glass-text);
+        }
+        .flash-header,
+        .flash-detail-header,
+        .flash-open-box,
+        .flash-breadcrumb,
+        .flash-detail-toolbar,
+        .flash-folder-pane,
+        .el-table__header-wrapper {
+            background: transparent;
+        }
+        .flash-compose-tools .el-button-group {
+            display: flex;
+            gap: 8px;
+            &::before,
+            &::after {
+                display: none;
+            }
+            .el-button {
+                margin: 0;
+            }
+        }
+        .el-table th.el-table__cell {
+            color: var(--glass-muted);
+            font-weight: 600;
+        }
+        .el-table td.el-table__cell,
+        .el-table th.el-table__cell {
+            border-bottom: 1px solid var(--glass-line);
+        }
+        .el-table__body tr:hover > td.el-table__cell {
+            background: var(--glass-hover);
+        }
+        .el-table__body tr.current-row > td.el-table__cell {
+            background: var(--popup-accent-fill);
+        }
+        .el-table__empty-text,
+        .el-tree__empty-text {
+            color: var(--glass-muted);
+        }
+        .el-tag--info.is-plain,
+        .el-tag--info.el-tag--plain {
+            background: var(--glass-field);
+            color: var(--glass-muted);
+            border-color: var(--glass-line);
+            border-radius: 7px;
+        }
+        .flash-dropzone,
+        .flash-drop-overlay {
+            border-radius: 16px;
+        }
+        .flash-drop-overlay {
+            background: var(--glass-overlay);
+        }
+        .flash-tree-label i,
+        .flash-table-name > i.el-icon-folder {
+            color: var(--glass-accent);
+        }
+        .flash-table-name button:hover {
+            color: var(--glass-accent);
+        }
+        .flash-header .flash-search {
+            min-width: 0;
+            flex: 1;
+        }
+        .flash-header > .el-button {
+            flex-shrink: 0;
+        }
+        .flash-detail-toolbar,
+        .flash-compose-tools {
+            row-gap: 6px;
+        }
+        .flash-summary-actions {
+            flex-wrap: wrap;
+        }
+        .flash-open-box,
+        .flash-detail-input {
+            align-items: center;
+        }
+        .flash-open-box .el-button,
+        .flash-detail-input .el-button {
+            padding-inline: 12px;
+        }
+        .flash-library-table .el-dropdown {
+            margin-left: 8px;
+        }
+        .flash-library-actions .cell {
+            white-space: nowrap;
+        }
+        .flash-library-table .el-table--scrollable-x .el-table__cell.flash-library-actions {
+            position: sticky;
+            right: 0;
+            z-index: 1;
+            box-shadow: -1px 0 var(--glass-line);
+            background: color-mix(in srgb, var(--panel-background) 80%, var(--glass-accent));
+        }
+    }
+    @media (max-width: 740px) {
+        .favorites-manager {
+            .favorites-sidebar {
+                flex-basis: 124px;
+                padding-inline: 6px;
+            }
+            .favorites-nav {
+                padding-inline: 6px;
+                gap: 5px;
+            }
+            .favorites-sidebar-top {
+                padding-bottom: 8px;
+            }
+            .favorites-workspace {
+                overflow-x: auto;
+            }
+            .favorites-panes {
+                min-width: 520px;
+            }
+        }
+        .flash-app {
+            .flash-sidebar {
+                flex-basis: 48px;
+                padding-inline: 4px;
+            }
+            .flash-nav {
+                justify-content: center;
+            }
+            .flash-nav > span,
+            .flash-nav > em {
+                display: none;
+            }
+            .flash-header,
+            .flash-open-box {
+                padding: 8px 10px;
+            }
+        }
+    }
+    @media (max-width: 520px) {
+        .flash-open-box,
+        .flash-detail-input,
+        .flash-compose-title,
+        .flash-upload-footer,
+        .flash-detail-footer,
+        .flash-detail-summary,
+        .flash-created {
+            flex-wrap: wrap;
+        }
+        .flash-app .flash-open-box > .el-input {
+            flex: 1 0 100%;
+        }
+        .flash-header h1 {
+            white-space: normal;
+        }
+        .flash-folder-pane {
+            flex-basis: 96px;
+        }
+        .flash-upload-footer,
+        .flash-detail-footer {
+            gap: 6px;
+        }
+    }
+}

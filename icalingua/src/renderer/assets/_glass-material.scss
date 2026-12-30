@@ -1,0 +1,103 @@
+// Replace Element's font glyphs in place, preserving the original button and hit area.
+@mixin glass-icon($shapes, $size: 20px) {
+    &::before {
+        content: '';
+        display: block;
+        width: $size;
+        height: $size;
+        background-color: currentColor;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E#{$shapes}%3C/svg%3E")
+            center / contain no-repeat;
+    }
+}
+
+// Paint the backdrop on the pane, never on every message in the scroll view.
+@mixin glass($radius, $tint: var(--glass-tint)) {
+    border-radius: $radius;
+    background: linear-gradient(125deg, #ffffff17, transparent 32%, #a7dfff08 85%, #ffffff12), $tint;
+    backdrop-filter: blur(15px) saturate(150%);
+    box-shadow:
+        inset 0 0 0 1px #ffffff30,
+        inset 1px 1px 1px #ffffff75,
+        inset -1px -1px 1px #ffffff1c,
+        0 6px 20px #04162d21;
+}
+
+@mixin liquid-bar($radius, $tint: var(--glass-bar-tint)) {
+    border-radius: $radius;
+    backdrop-filter: blur(6px) saturate(145%) var(--glass-optics, brightness(1));
+    background:
+        radial-gradient(
+            ellipse 78px 46px at var(--glass-light-x, -100px) var(--glass-light-y, -100px),
+            #ffffff57,
+            #ffffff17 48%,
+            transparent
+        ),
+        linear-gradient(155deg, #ffffff12, transparent 52%), $tint;
+    box-shadow:
+        inset 0 0 0 1px #ffffff47,
+        inset 1px 1.5px 1px #ffffff9c,
+        inset -1px -1px 1px #daefff4d,
+        inset 0 3px 7px #ffffff15,
+        inset 0 -3px 6px #0923431a,
+        0 3px 6px #061a321a,
+        0 9px 24px #061a321a;
+}
+
+@mixin glass-wallpaper {
+    isolation: isolate;
+    background:
+        linear-gradient(var(--glass-wash), var(--glass-wash)),
+        var(--glass-wallpaper-image) center / cover no-repeat #436c80;
+
+    // Keep the old image below the glass and content until its fade finishes.
+    &[data-wallpaper-fading]::after {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: var(--previous-wallpaper) center / cover no-repeat #436c80;
+    }
+}
+
+// Popup portals are siblings of #app, so the palette belongs to the document.
+[data-chat-glass] {
+    --wallpaper-coast: url('./wallpapers/coast.webp');
+    --wallpaper-summit: url('./wallpapers/summit.webp');
+    --wallpaper-forest: url('./wallpapers/forest.webp');
+    --wallpaper-lake: url('./wallpapers/lake.webp');
+    --glass-wallpaper-image: var(--wallpaper-coast);
+    --glass-gap: 12px;
+    --glass-tint: rgb(239 247 252 / 48%);
+    --glass-bar-tint: rgb(246 251 255 / 44%);
+    --glass-overlay: rgb(237 248 255 / 85%);
+    --glass-wash: rgb(12 41 64 / 9%);
+    --glass-field: rgb(255 255 255 / 29%);
+    --glass-hover: rgb(255 255 255 / 36%);
+    --glass-text: #10283c;
+    --glass-danger: #9d182e;
+    --glass-muted: #203a50;
+    --glass-line: rgb(23 64 93 / 15%);
+    --glass-accent: #00689c;
+    --glass-selected: rgb(235 247 255 / 46%);
+    --glass-received: rgb(250 253 255 / 90%);
+    --glass-sent: rgb(198 235 255 / 93%);
+}
+
+[data-chat-glass][data-color-scheme='dark'] {
+    --glass-tint: rgb(8 21 36 / 44%);
+    --glass-bar-tint: rgb(8 18 34 / 42%);
+    --glass-overlay: rgb(13 35 56 / 86%);
+    --glass-wash: rgb(5 16 35 / 25%);
+    --glass-field: rgb(6 23 42 / 23%);
+    --glass-hover: rgb(224 247 255 / 16%);
+    --glass-text: #fff;
+    --glass-danger: #ffb9bd;
+    --glass-muted: #e6f1fa;
+    --glass-line: rgb(233 248 255 / 22%);
+    --glass-accent: #9cddff;
+    --glass-selected: rgb(150 209 255 / 19%);
+    --glass-received: rgb(18 39 60 / 87%);
+    --glass-sent: rgb(0 78 122 / 92%);
+}

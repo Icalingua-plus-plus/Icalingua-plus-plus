@@ -103,6 +103,8 @@ const defaultConfig: AllConfig = {
     keyToSendMessage: 'Enter',
     clearRoomsBehavior: 'disabled',
     theme: 'auto',
+    uiStyle: 'classic',
+    wallpaper: { source: 'builtin' },
     updateCheck: 'ask',
     disableBridgeVersionCheck: false,
     shortcuts: {},

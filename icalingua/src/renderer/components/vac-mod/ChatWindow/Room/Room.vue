@@ -76,7 +76,7 @@
                     </transition>
                     <transition name="vac-fade-message">
                         <infinite-loading
-                            v-if="messages.length && optimizeMethod === 'none'"
+                            v-if="messages.length && optimizeMethod === 'none' && $route.name !== 'history-page'"
                             :class="{ 'vac-infinite-loading': !messagesLoaded }"
                             spinner="spiral"
                             direction="top"
@@ -279,6 +279,8 @@
                 :standalone="standalone"
             />
             <div
+                v-glass-lens="16"
+                class="vac-edit-notice"
                 style="padding-top: 10px; padding-left: 10px; color: var(--panel-color-desc)"
                 v-if="editAndResend"
                 v-show="showFooter"
@@ -288,7 +290,7 @@
 
             <!-- 待发送附件预览条：位于输入框上方，统一展示图片与文件 -->
             <transition name="vac-slide-up">
-                <div v-if="files.length && showFooter" class="vac-attached-images-bar">
+                <div v-if="files.length && showFooter" v-glass-lens="16" class="vac-attached-images-bar">
                     <div class="vac-attached-images-list" @wheel.prevent="onImageListWheel">
                         <template v-for="(file, idx) in files">
                             <div v-if="isAttachedImage(file)" :key="idx" class="vac-attached-image-item">
@@ -321,7 +323,7 @@
                 </div>
             </transition>
 
-            <div class="vac-box-footer" v-show="showFooter">
+            <div v-glass-lens="22" class="vac-box-footer" v-show="showFooter">
                 <el-dialog
                     title="发送语音"
                     :visible.sync="audioDialogVisible"
@@ -477,7 +479,7 @@
                         </slot>
                     </div>
 
-                    <el-popover placement="top" trigger="hover">
+                    <el-popover placement="top" trigger="hover" popper-class="file-send-menu">
                         <div
                             slot="reference"
                             v-if="showFiles"
@@ -495,17 +497,20 @@
                             @click="launchFilePicker(false)"
                             style="text-align: center; width: 100%"
                         >
-                            识别媒体发送 (图标左键)
+                            识别媒体发送<span class="file-send-hint">图标左键</span>
                         </el-button>
                         <!-- 分割线-->
-                        <div style="height: 1px; background-color: #ebebeb; margin: 0 5px"></div>
+                        <div
+                            class="file-send-divider"
+                            style="height: 1px; background-color: #ebebeb; margin: 0 5px"
+                        ></div>
                         <el-button
                             type="text"
                             icon="el-icon-paperclip"
                             @click="launchFilePicker(true)"
                             style="text-align: center; width: 100%"
                         >
-                            仅以文件发送 (图标右键)
+                            仅以文件发送<span class="file-send-hint">图标右键</span>
                         </el-button>
                     </el-popover>
 
@@ -537,7 +542,8 @@
 
                     <div
                         v-if="showSendIcon"
-                        class="vac-svg-button"
+                        class="vac-svg-button chat-send"
+                        title="发送"
                         :class="{ 'vac-send-disabled': isMessageEmpty }"
                         @click.left="sendMessage"
                         @click.middle="sendStructMessage"
@@ -588,6 +594,8 @@ import { createRoomViewerHistoryContext } from '../../../../../utils/imageViewer
 import { toQqImageOriginalUrl } from '../../../../utils/qqImageUrl'
 import { playMessageDissolve } from '../../../../utils/messageDissolveEffect'
 import { compareMessageOrder, messageIdKey } from '../../../../utils/messageOrder'
+import { glassEnabled, whileGlassActive } from '../../../../utils/chatSurface'
+import { observeGlassFooter } from '../../../../utils/observeGlassFooter'
 import { createRendererLifecycleScope } from '../../../../utils/rendererLifecycleScope'
 import { detectMobile, iOSDevice } from '../../utils/mobileDetection'
 import { isImageFile, isAudioFile } from '../../utils/mediaFile'
@@ -748,6 +756,7 @@ export default {
             dateRefreshKey: getCurrentDateKey(),
             dateRefreshTimer: null,
             messageListSnapshot: {
+                roomId: this.roomId,
                 length: Array.isArray(this.messages) ? this.messages.length : 0,
                 firstId: Array.isArray(this.messages) && this.messages.length ? this.messages[0]._id : null,
                 lastId:
@@ -865,7 +874,15 @@ export default {
             },
         },
         async room(newVal, oldVal) {
-            if (newVal.roomId !== oldVal.roomId) this.reactionPicker = null
+            if (newVal.roomId !== oldVal.roomId) {
+                this.reactionPicker = null
+                this.cancelQueuedScrollToBottom()
+                if (this.onScrolling !== null) {
+                    this.lifecycleScope.cancelTimeout(this.onScrolling)
+                    this.onScrolling = null
+                }
+                this.lastScrollPosition.top = 0
+            }
             if (newVal.roomId && newVal.roomId !== oldVal.roomId) {
                 this.clearAudioSessions()
                 this.loadingMessages = true
@@ -885,6 +902,7 @@ export default {
         messages(newVal) {
             if (this.mouseSelecting) this.mouseSelectBounds = null
             const currentSnapshot = {
+                roomId: this.roomId,
                 length: newVal ? newVal.length : 0,
                 firstId: newVal && newVal.length ? newVal[0]._id : null,
                 lastId: newVal && newVal.length ? newVal[newVal.length - 1]._id : null,
@@ -897,7 +915,17 @@ export default {
             if (!element) return
 
             const newLen = currentSnapshot.length
-            const oldLen = previousSnapshot.length
+            // Forwarded conversations arrive as a complete document, before setResId.
+            // Never treat that batch as a live chat append or follow its tail.
+            if (this.$route.name === 'history-page') {
+                this.visibleViewport.head = 0
+                this.visibleViewport.tail = newLen
+                if (!previousSnapshot.length) element.scrollTop = 0
+                return
+            }
+
+            // A batched room switch can replace a whole page with another of the same length.
+            const oldLen = previousSnapshot.roomId === currentSnapshot.roomId ? previousSnapshot.length : 0
             const offset = newLen - oldLen
             const wasLoadingTailMessages = this.loadingTailMessages
 
@@ -934,7 +962,7 @@ export default {
             }
 
             // 新增单条消息
-            if (oldLen === newLen - 1) {
+            if (oldLen > 0 && oldLen === newLen - 1) {
                 this.loadingMessages = false
 
                 // A one-message final tail page is pagination, not a live message.
@@ -990,6 +1018,11 @@ export default {
     },
     async mounted() {
         this.restoreMessageDraft()
+        if (this.$el.closest('.glass-chat')) {
+            this.lifecycleScope.addCleanup(
+                whileGlassActive(() => observeGlassFooter(this.$el, this.$refs.scrollContainer, this.$refs.roomFooter)),
+            )
+        }
 
         this.lifecycleScope.onEvent(window, 'paste', (event) => {
             console.log(event.clipboardData.files)
@@ -1899,15 +1932,36 @@ export default {
             console.log('delmsgToForward')
         },
         highlightMessage(messageId) {
-            // 高亮指定的消息
             const message = document.getElementById(messageId)
-            if (message) {
-                message.scrollIntoView({ behavior: 'smooth', block: 'center' })
-                message.parentElement.style = 'background: var(--chat-message-bg-color-reply)'
-                this.lifecycleScope.timeout(() => {
-                    message.parentElement.style = ''
-                }, 200)
+            if (message) this.showJumpTarget(message, true)
+        },
+        showJumpTarget(message, replySelection = false) {
+            const row = message.parentElement || message
+            if (!glassEnabled.value) {
+                if (replySelection) message.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                else row.scrollIntoView()
+                row.style.background = 'var(--chat-message-bg-color-reply)'
+                this.lifecycleScope.timeout(
+                    () => {
+                        row.style.background = ''
+                    },
+                    replySelection ? 200 : 3000,
+                )
+                return
             }
+
+            if (this._jumpTarget) {
+                this.lifecycleScope.cancelTimeout(this._jumpTimer)
+                this._jumpTarget.classList.remove('vac-jump-target')
+            }
+            const smooth = replySelection && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            message.scrollIntoView({ behavior: smooth ? 'smooth' : 'instant', block: 'center' })
+            message.classList.add('vac-jump-target')
+            this._jumpTarget = message
+            this._jumpTimer = this.lifecycleScope.timeout(() => {
+                message.classList.remove('vac-jump-target')
+                this._jumpTarget = null
+            }, 3000)
         },
         scrollToMessage(messageId, autoLoad = false, isRetry = false) {
             this.cancelQueuedScrollToBottom()
@@ -1970,12 +2024,7 @@ export default {
             }
             const message = document.getElementById(targetMessageId)
             if (message) {
-                const scrollTarget = message.parentElement || message
-                scrollTarget.scrollIntoView()
-                message.parentElement.style = 'background: var(--chat-message-bg-color-reply)'
-                this.lifecycleScope.timeout(() => {
-                    message.parentElement.style = ''
-                }, 3000)
+                this.showJumpTarget(message)
                 return true
             } else {
                 const index = this.messages.findIndex((e) => judgeSameMessage(e._id))
@@ -1994,14 +2043,7 @@ export default {
                     }
                     this.$nextTick(() => {
                         const el = document.getElementById(this.messages[index]._id)
-                        if (el) {
-                            const scrollTarget = el.parentElement || el
-                            scrollTarget.scrollIntoView()
-                            el.parentElement.style = 'background: var(--chat-message-bg-color-reply)'
-                            this.lifecycleScope.timeout(() => {
-                                el.parentElement.style = ''
-                            }, 3000)
-                        }
+                        if (el) this.showJumpTarget(el)
                     })
                     return true
                 }
@@ -2140,7 +2182,7 @@ export default {
         focusTextarea(disableMobileFocus) {
             if (detectMobile() && disableMobileFocus) return
             if (!this.$refs.roomTextarea) return
-            this.$refs.roomTextarea.focus()
+            this.$refs.roomTextarea.focus({ preventScroll: true })
         },
         preventKeyboardFromClosing() {
             if (this.keepKeyboardOpen) this.focusTextarea()
@@ -2890,6 +2932,13 @@ export default {
 </script>
 
 <style lang="scss">
+.file-send-hint::before {
+    content: ' (';
+}
+.file-send-hint::after {
+    content: ')';
+}
+
 .quick-at-avatar {
     flex: 0 0 auto;
     margin-right: 5px;

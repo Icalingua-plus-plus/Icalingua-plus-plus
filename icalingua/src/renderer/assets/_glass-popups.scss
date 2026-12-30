@@ -1,0 +1,749 @@
+@use './glass-material' as *;
+
+// Vue tracks the wrapper transition, but only the glass panel should fade.
+// Animating wrapper opacity would isolate the panel from its backdrop.
+@property --glass-popup-progress {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 1;
+}
+
+// Element UI attaches dialogs to their owner or to body. Keep the same tokens in both locations.
+@mixin floating-surface($radius, $tint: var(--glass-popup)) {
+    @include liquid-bar($radius, $tint);
+    border: 0;
+    color: var(--glass-text);
+    font-size: 14px;
+    line-height: 1.5;
+    --panel-color-name: var(--glass-text);
+    --panel-color-desc: var(--glass-muted);
+    --panel-color-icon: var(--glass-muted);
+    --panel-header-bg: var(--glass-field);
+    --panel-item-bg-hover: var(--glass-hover);
+    --panel-color-navi-bottom-bar: var(--glass-line);
+    --chat-border-style: 1px solid var(--glass-line);
+    --chat-color: var(--glass-text);
+    --chat-bg-color-input: var(--glass-field);
+    --chat-color-placeholder: color-mix(in srgb, var(--glass-muted) 76%, transparent);
+    --chat-dropdown-bg-color: var(--glass-overlay);
+    --chat-dropdown-bg-color-hover: var(--glass-hover);
+
+    @media (prefers-reduced-transparency: reduce) {
+        background: var(--panel-background);
+        backdrop-filter: none;
+    }
+}
+
+:root[data-chat-glass] {
+    // Keep text readable over other windows and other layers of glass.
+    --glass-popup: color-mix(in srgb, var(--glass-bar-tint) 72%, var(--panel-background));
+    --popup-action: #006a99;
+    --popup-accent-fill: color-mix(in srgb, var(--glass-accent) 13%, transparent);
+
+    .v-modal {
+        background: rgb(4 17 32 / 33%);
+        opacity: 1;
+    }
+
+    // A short, damped spring for centered alerts. Overshoot is relative to
+    // the scale change, so even the smallest alert grows by less than 0.3%.
+    .dialog-fade-enter-active,
+    .msgbox-fade-enter-active {
+        animation: none;
+        transition: --glass-popup-progress 320ms
+            linear(0, 0.12 6%, 0.36 13%, 0.66 22%, 0.87 32%, 0.98 43%, 1.03 56%, 1.018 69%, 1.004 85%, 1);
+    }
+
+    .el-drawer-fade-enter-active {
+        animation: none;
+        transition: --glass-popup-progress 340ms cubic-bezier(0.22, 0.85, 0.25, 1);
+    }
+
+    .dialog-fade-leave-active,
+    .msgbox-fade-leave-active,
+    .el-drawer-fade-leave-active {
+        animation: none;
+        transition: --glass-popup-progress 180ms cubic-bezier(0.4, 0, 0.8, 0.45);
+    }
+
+    .dialog-fade-enter,
+    .dialog-fade-leave-to,
+    .msgbox-fade-enter,
+    .msgbox-fade-leave-to,
+    .el-drawer-fade-enter,
+    .el-drawer-fade-leave-to {
+        --glass-popup-progress: 0;
+    }
+
+    :is(.el-dialog__wrapper, .el-message-box__wrapper) > :is(.el-dialog, .el-message-box) {
+        --scale-distance: 0.04;
+        opacity: var(--glass-popup-progress);
+        scale: calc(1 - (1 - var(--glass-popup-progress)) * var(--scale-distance));
+
+        &:is(.el-message-box, .random-choice-dialog, .file-choice-dialog) {
+            --scale-distance: 0.08;
+        }
+        &.is-fullscreen {
+            --scale-distance: 0;
+        }
+    }
+
+    // Drive sheets with a single reversible transition, including quick dismissals.
+    .el-drawer__wrapper .el-drawer {
+        animation: none;
+        --sheet-offset: calc(100% - 100% * var(--glass-popup-progress));
+        &.btt {
+            translate: 0 var(--sheet-offset);
+        }
+        &.ttb {
+            translate: 0 calc(-1 * var(--sheet-offset));
+        }
+        &.rtl {
+            translate: var(--sheet-offset) 0;
+        }
+        &.ltr {
+            translate: calc(-1 * var(--sheet-offset)) 0;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        :is(.el-dialog__wrapper, .el-message-box__wrapper, .el-drawer__wrapper) {
+            transition: none;
+            --glass-popup-progress: 1;
+        }
+        .v-modal {
+            animation: none;
+        }
+    }
+
+    :is(.el-dialog, .el-message-box, .el-drawer) {
+        @include floating-surface(22px);
+        --flash-border: 1px solid var(--glass-line);
+        --flash-text: var(--glass-text);
+        --flash-muted: var(--glass-muted);
+        --favorites-text: var(--glass-text);
+        --favorites-muted: var(--glass-muted);
+        --favorites-line: var(--glass-line);
+    }
+
+    .el-dialog__wrapper {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .el-dialog:not(.is-fullscreen) {
+        // Center short dialogs and leave a scrollable body between fixed actions on short screens.
+        // Element sets margin-top inline, including on nested dialogs appended to body.
+        margin-block: auto !important;
+        flex: none;
+        box-sizing: border-box;
+        min-width: min(340px, calc(100vw - 24px));
+        max-width: calc(100vw - 24px);
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100vh - 32px);
+        &.group-editor-dialog > .el-dialog__body {
+            display: flex;
+            flex-direction: column;
+        }
+        &.group-editor-dialog .editor-content {
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            .group-help,
+            .add-group {
+                flex: none;
+            }
+            .group-list {
+                min-height: 48px;
+            }
+        }
+    }
+    .el-dialog.is-fullscreen {
+        border-radius: 0;
+    }
+    .el-dialog__header,
+    .el-message-box__header,
+    .el-drawer__header {
+        flex: none;
+        margin: 0;
+        padding: 18px 54px 14px 22px;
+        color: var(--glass-text);
+        border-bottom: 1px solid var(--glass-line);
+        overflow-wrap: anywhere;
+    }
+    .el-dialog__title,
+    .el-message-box__title,
+    .el-drawer__header > :first-child {
+        color: var(--glass-text);
+        font-size: 17px;
+        line-height: 24px;
+        font-weight: 600;
+    }
+    .el-dialog__body,
+    .el-message-box__content,
+    .el-drawer__body {
+        min-height: 0;
+        padding: 18px 22px;
+        color: var(--glass-muted);
+        overflow-wrap: anywhere;
+        scrollbar-width: thin;
+        scrollbar-color: var(--glass-line) transparent;
+    }
+    .el-dialog:not(.is-fullscreen) > .el-dialog__body {
+        overflow: auto;
+        overscroll-behavior: contain;
+    }
+    .el-dialog__footer,
+    .el-message-box__btns {
+        flex: none;
+        padding: 13px 22px 17px;
+        border-top: 1px solid var(--glass-line);
+    }
+    .el-dialog__headerbtn,
+    .el-message-box__headerbtn,
+    .el-drawer__close-btn {
+        position: absolute;
+        top: 14px;
+        right: 16px;
+        display: grid;
+        place-items: center;
+        padding: 0;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: var(--glass-field);
+        color: var(--glass-muted);
+        i {
+            color: inherit;
+        }
+        &:hover {
+            background: var(--popup-accent-fill);
+            color: var(--glass-accent);
+        }
+    }
+    .el-drawer.btt {
+        border-radius: 22px 22px 0 0;
+    }
+    .el-drawer__body {
+        overflow: auto;
+    }
+    :is(.qrcode-drawer, .sms-drawer) .el-drawer__body {
+        .nt-verify-qrcode,
+        img {
+            background: white;
+            max-width: 100%;
+            box-sizing: border-box;
+            padding: 8px;
+            border-radius: 14px;
+        }
+    }
+    .el-message-box {
+        box-sizing: border-box;
+        max-width: calc(100vw - 24px);
+        max-height: calc(100vh - 24px);
+        overflow: auto;
+        padding-bottom: 0;
+    }
+    .el-message-box__message {
+        color: var(--glass-muted);
+    }
+    .el-message-box__message p {
+        line-height: 1.65;
+    }
+    .el-message-box__input {
+        padding-top: 12px;
+    }
+
+    :is(.el-dialog, .el-drawer, .el-message-box, .el-popover, .el-picker-panel, .window-surface, .flash-theme) {
+        :is(button, a, [tabindex]):focus-visible {
+            outline: 2px solid var(--glass-accent);
+            outline-offset: 2px;
+        }
+        .el-button:not(.el-button--text) {
+            border-radius: 11px;
+            font-weight: 500;
+            transition:
+                background-color 140ms ease,
+                box-shadow 140ms ease;
+            &:not(.is-circle) {
+                padding-inline: 15px;
+            }
+            &.is-circle {
+                border-radius: 50%;
+            }
+            &.is-disabled {
+                opacity: 0.58;
+            }
+        }
+        // MessageBox adds --primary to a button that still has --default.
+        .el-button--default:not(
+            .el-button--primary,
+            .el-button--danger,
+            .el-button--warning,
+            .el-button--success,
+            .el-button--info
+        ),
+        .el-button--primary.is-plain {
+            background: var(--glass-field);
+            color: var(--glass-text);
+            border-color: var(--glass-line);
+            &:not(:disabled):hover {
+                background: var(--popup-accent-fill);
+                color: var(--glass-accent);
+            }
+        }
+        .el-button--primary:not(.is-plain) {
+            background: var(--popup-action);
+            color: #fff;
+            border-color: transparent;
+            box-shadow:
+                inset 0 1px 1px #ffffff47,
+                0 2px 5px #0527391c;
+            &:not(:disabled):is(:hover, :focus-visible, :active) {
+                color: #fff;
+                background: #005982;
+            }
+        }
+        .el-button--primary.popup-danger:not(.is-plain) {
+            background: #ba3041;
+            &:not(:disabled):is(:hover, :focus-visible, :active) {
+                background: #a42535;
+            }
+        }
+        .el-button--text:not(:disabled) {
+            color: var(--glass-accent);
+        }
+        .el-button--text.delete-btn:not(:disabled) {
+            color: var(--glass-danger);
+        }
+        .el-input .el-input__count-inner {
+            background: transparent;
+            color: var(--glass-muted);
+        }
+        .el-input__prefix,
+        .el-input__suffix {
+            color: var(--glass-muted);
+        }
+        .el-checkbox__inner,
+        .el-radio__inner {
+            border-color: color-mix(in srgb, var(--glass-muted) 50%, transparent);
+        }
+        .el-switch:not(.is-checked) .el-switch__core {
+            background: color-mix(in srgb, var(--glass-muted) 30%, transparent);
+            border-color: transparent;
+        }
+        :is(.el-input__inner, .el-textarea__inner) {
+            color: var(--glass-text);
+            border-color: var(--glass-line);
+            background: var(--glass-field);
+            border-radius: 11px;
+            &:focus {
+                border-color: var(--glass-accent);
+                box-shadow: 0 0 0 2px var(--popup-accent-fill);
+            }
+        }
+        .el-input-group--append .el-input__inner {
+            border-radius: 11px 0 0 11px;
+        }
+        .el-input-group__append .el-button {
+            border: 0;
+            border-radius: 0 11px 11px 0;
+            background: transparent;
+            color: inherit;
+        }
+        .el-input-group__append {
+            background: var(--glass-hover);
+            border-color: var(--glass-line);
+            color: var(--glass-accent);
+            border-radius: 0 11px 11px 0;
+        }
+        .el-form-item.is-error :is(.el-input__inner, .el-textarea__inner) {
+            border-color: var(--glass-danger);
+        }
+        .el-form-item__label,
+        .el-checkbox,
+        .el-radio {
+            color: var(--glass-muted);
+        }
+        .el-switch.is-checked .el-switch__core,
+        .el-checkbox__input.is-checked .el-checkbox__inner,
+        .el-radio__input.is-checked .el-radio__inner,
+        .el-tabs__active-bar {
+            background: var(--popup-action);
+            border-color: var(--popup-action);
+        }
+        .el-tabs__nav-wrap::after {
+            height: 1px;
+            background: var(--glass-line);
+        }
+        .el-tabs__item {
+            color: var(--glass-muted);
+        }
+        .el-tabs__item:is(:hover, .is-active),
+        .el-checkbox__input.is-checked + .el-checkbox__label,
+        .el-radio__input.is-checked + .el-radio__label {
+            color: var(--glass-accent);
+        }
+    }
+}
+
+:root[data-chat-glass] {
+    :is(
+        .el-select-dropdown,
+        .el-dropdown-menu,
+        .el-popover,
+        .el-picker-panel,
+        .el-time-panel,
+        .el-time-range-picker,
+        .el-autocomplete-suggestion,
+        .vac-menu-options
+    ) {
+        @include floating-surface(15px);
+        max-width: calc(100vw - 16px);
+        box-sizing: border-box;
+    }
+
+    .el-popper .popper__arrow,
+    .el-tooltip__popper .popper__arrow {
+        display: none;
+    }
+    .el-tooltip__popper {
+        @include floating-surface(10px);
+        max-width: min(380px, 80vw);
+        font-size: 12px;
+        padding: 7px 11px;
+        overflow-wrap: anywhere;
+    }
+    .el-popover.file-send-menu {
+        .popper__arrow,
+        .file-send-divider,
+        .file-send-hint::before,
+        .file-send-hint::after {
+            display: none;
+        }
+        padding: 6px;
+        width: min(215px, calc(100vw - 16px));
+        .el-button.el-button--text {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0;
+            width: 100%;
+            padding: 10px;
+            border-radius: 10px;
+            color: var(--glass-text);
+            font-size: 14px;
+            > span {
+                flex: 1;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                margin: 0;
+            }
+            .file-send-hint {
+                font-size: 12px;
+                color: var(--glass-muted);
+                opacity: 0.85;
+            }
+            &:hover {
+                background: var(--glass-hover);
+            }
+        }
+    }
+    .el-popover.file-send-menu,
+    .el-popover:has(.reaction-picker) {
+        @media (prefers-reduced-transparency: no-preference) {
+            background-color: var(--glass-bar-tint);
+            backdrop-filter: blur(14px) saturate(145%);
+        }
+    }
+    .el-popover__title {
+        color: var(--glass-text);
+        font-size: 15px;
+        font-weight: 600;
+    }
+    .el-popover:has(.reaction-picker) {
+        padding: 10px;
+    }
+    .reaction-option {
+        border-radius: 9px;
+    }
+    .reaction-option:is(:hover, :focus-visible, .reaction-option-selected) {
+        background: var(--popup-accent-fill);
+    }
+    .vac-menu-list {
+        background: transparent;
+    }
+    .vac-menu-item,
+    .el-dropdown-menu__item,
+    .el-select-dropdown__item,
+    .el-autocomplete-suggestion li {
+        margin: 0 5px;
+        padding-inline: 12px;
+        border-radius: 9px;
+        color: var(--glass-text);
+        &:not(.is-disabled):is(:hover, :focus, .hover) {
+            background: var(--popup-accent-fill);
+            color: var(--glass-accent);
+        }
+        &:is(.selected, .is-active) {
+            color: var(--glass-accent);
+            background: var(--popup-accent-fill);
+            font-weight: 600;
+        }
+        &.is-disabled {
+            color: var(--chat-color-placeholder);
+            background: transparent;
+        }
+    }
+    .el-dropdown-menu__item--divided::before {
+        background: transparent;
+    }
+    .el-picker-panel {
+        .el-date-picker__header-label,
+        .el-picker-panel__icon-btn,
+        .el-picker-panel__shortcut,
+        th {
+            color: var(--glass-muted);
+        }
+        .el-date-table th,
+        .el-date-range-picker__content,
+        .el-picker-panel__footer,
+        .el-picker-panel__sidebar,
+        .el-date-range-picker__time-header,
+        .el-range-input {
+            background: transparent;
+            border-color: var(--glass-line);
+        }
+        .el-date-table td.in-range div {
+            background: var(--popup-accent-fill);
+        }
+        .el-date-table td:is(.start-date, .end-date, .current) span {
+            background: var(--popup-action);
+            color: white;
+        }
+        .el-date-table td.today:not(.current, .start-date, .end-date) span {
+            color: var(--glass-accent);
+        }
+        .el-date-table td:is(.prev-month, .next-month) {
+            color: var(--chat-color-placeholder);
+        }
+    }
+    @media (max-width: 680px) {
+        .el-date-range-picker {
+            width: min(340px, calc(100vw - 16px));
+            max-height: 75vh;
+            overflow-y: auto;
+            .el-date-range-picker__content {
+                width: 100%;
+                padding: 8px 12px;
+            }
+            .el-picker-panel__sidebar {
+                position: static;
+                width: auto;
+                display: flex;
+                flex-wrap: wrap;
+            }
+            .el-picker-panel__sidebar + .el-picker-panel__body {
+                margin-left: 0;
+            }
+            .el-picker-panel__body {
+                min-width: 0;
+            }
+        }
+    }
+
+    :is(.el-message, .el-notification) {
+        @include floating-surface(17px);
+        min-width: 0;
+        max-width: calc(100vw - 32px);
+        padding: 12px 18px;
+        overflow-wrap: anywhere;
+        .el-message__content,
+        .el-notification__content,
+        .el-notification__title {
+            color: var(--glass-text);
+            line-height: 1.5;
+        }
+        .el-notification__content {
+            text-align: start;
+        }
+        .el-message__closeBtn,
+        .el-notification__closeBtn {
+            color: var(--glass-muted);
+        }
+        &.is-closable {
+            padding-right: 38px;
+        }
+    }
+
+    // Preserve the row sizes used by the virtual contact and member lists.
+    .el-dialog {
+        .contacts-root,
+        .groupmember-root {
+            height: min(68vh, calc(100vh - 176px));
+            min-height: 120px;
+        }
+        .contacts-head-container,
+        .groupmember-head-container,
+        .contacts-root .el-tabs__header {
+            background: transparent;
+        }
+        .contacts-head,
+        .groupmember-head {
+            margin: 0 0 8px;
+        }
+        .el-dialog__body:has(> :is(.contacts-root, .groupmember-root)) {
+            display: flex;
+            flex-direction: column;
+        }
+        .groupmember-content,
+        .contacts-content {
+            scrollbar-width: thin;
+            scrollbar-color: var(--glass-line) transparent;
+        }
+        .groupmember-refresh,
+        .icon-button {
+            color: var(--glass-muted);
+        }
+        .contact-entry-root,
+        .contact-group-header,
+        .group-item {
+            border-radius: 12px;
+            background: transparent;
+            color: var(--glass-text);
+            transition: background-color 140ms ease;
+            &:hover {
+                background: var(--glass-hover);
+            }
+        }
+        .contact-entry-entry {
+            box-sizing: border-box;
+            height: 71px;
+            border-bottom: 0;
+        }
+        .contact-group-header,
+        .group-item {
+            border-bottom-color: transparent;
+        }
+        .contact-entry-left {
+            display: flex;
+            padding-top: 0;
+        }
+        .contact-entry-flex {
+            align-items: center;
+        }
+        .contact-entry-right {
+            min-width: 0;
+            flex: 1;
+        }
+        .contact-entry-name {
+            font-weight: 500;
+            font-size: 15px;
+        }
+        .contact-entry-role:not(:empty) {
+            font-size: 11px;
+            color: var(--glass-accent);
+            background: var(--popup-accent-fill);
+            padding: 0 7px;
+            line-height: 18px;
+            border-radius: 8px;
+        }
+        // Keep the dialog body as the only scroll area for short category editors.
+        @media (max-height: 680px) {
+            .category-grid {
+                max-height: none;
+                overflow-y: visible;
+            }
+        }
+        .move-preview,
+        .category-card,
+        .search-item,
+        .market-item {
+            background: var(--glass-field);
+            border-radius: 12px;
+        }
+        .category-card:is(.selected, :hover),
+        .search-item:hover,
+        .market-item:hover {
+            border-color: var(--glass-accent);
+            background: var(--popup-accent-fill);
+        }
+        .new-category-box {
+            border-radius: 12px;
+        }
+        .group-help,
+        .move-overview {
+            background: var(--glass-field);
+            border-radius: 14px;
+        }
+        &.random-choice-dialog,
+        &.file-choice-dialog {
+            max-width: min(420px, calc(100vw - 24px));
+            @media (prefers-reduced-transparency: no-preference) {
+                background-color: var(--glass-bar-tint);
+            }
+            .el-dialog__header,
+            .el-dialog__footer {
+                border: 0;
+            }
+            .el-dialog__body {
+                padding-block: 6px 10px;
+            }
+            .el-dialog__footer {
+                padding-top: 8px;
+            }
+            .el-button {
+                font-size: 14px;
+            }
+            .el-dialog__footer .el-button {
+                border-radius: 18px;
+                padding-block: 9px;
+            }
+            .el-checkbox {
+                margin-right: auto;
+            }
+            .el-checkbox__inner {
+                border-radius: 5px;
+            }
+        }
+        .random-select {
+            display: grid;
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(0, 1fr);
+            gap: 6px;
+            .el-button {
+                min-width: 0;
+                padding-inline: 0;
+                margin: 0;
+            }
+        }
+        .random-dialog-footer {
+            flex-wrap: wrap;
+            row-gap: 10px;
+        }
+    }
+    @media (max-width: 580px) {
+        .el-dialog:not(.is-fullscreen) {
+            min-width: calc(100vw - 24px);
+        }
+        .el-dialog__body,
+        .el-dialog__footer,
+        .el-message-box__content,
+        .el-message-box__btns {
+            padding-inline: 14px;
+        }
+        .el-dialog__header,
+        .el-message-box__header {
+            padding-left: 14px;
+        }
+        .el-dialog .random-select:has(> :nth-child(6)) {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-auto-flow: row;
+        }
+        .el-dialog .random-select .el-button {
+            font-size: 13px;
+        }
+    }
+}

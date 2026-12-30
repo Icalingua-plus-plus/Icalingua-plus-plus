@@ -1,5 +1,9 @@
 <template>
-    <div class="vac-room-header vac-app-border-b" :class="{ 'vac-window-drag-region': windowDragEnabled }">
+    <div
+        v-glass-lens="20"
+        class="vac-room-header vac-app-border-b"
+        :class="{ 'vac-window-drag-region': windowDragEnabled }"
+    >
         <slot name="room-header" v-bind="{ room, typingUsers }">
             <div class="vac-room-wrapper">
                 <div v-show="showSinglePanel" class="vac-svg-button vac-room-back" @click="$emit('back-contact')">

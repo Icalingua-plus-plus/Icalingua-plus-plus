@@ -2,6 +2,20 @@ import Aria2Config from '@icalingua/types/Aria2Config'
 import LoginForm from '@icalingua/types/LoginForm'
 import WinSize from '@icalingua/types/WinSize'
 
+export type BuiltinWallpaper = 'coast' | 'summit' | 'forest' | 'lake'
+export type WallpaperAction = BuiltinWallpaper | 'get' | 'custom' | 'bing' | 'next' | 'pause' | 'resume' | 'reset'
+export type Wallpaper = {
+    source: 'builtin' | 'custom' | 'bing'
+    builtin?: BuiltinWallpaper
+    file?: string
+    title?: string
+    credit?: string
+    paused?: boolean
+    bingId?: string
+    latestId?: string
+    checkedDay?: string
+}
+
 type AllConfig = {
     account: LoginForm
     priority: 1 | 2 | 3 | 4 | 5
@@ -18,6 +32,8 @@ type AllConfig = {
     keyToSendMessage: 'Enter' | 'CtrlEnter' | 'ShiftEnter'
     clearRoomsBehavior: 'AllUnpined' | '1WeekAgo' | '1DayAgo' | '1HourAgo' | 'disabled'
     theme: string
+    uiStyle: 'classic' | 'glass'
+    wallpaper: Wallpaper
     updateCheck: 'ask' | boolean
     disableBridgeVersionCheck: boolean
     shortcuts: { [key: string]: number }

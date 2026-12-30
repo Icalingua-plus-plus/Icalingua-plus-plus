@@ -98,6 +98,22 @@
                                 <p>选择适合当前环境的外观</p>
                             </div>
                         </div>
+                        <div class="setting-row">
+                            <div class="setting-copy">
+                                <strong>界面风格</strong>
+                                <span v-if="!builtInTheme">自定义主题使用自身样式</span>
+                            </div>
+                            <el-radio-group
+                                aria-label="界面风格"
+                                size="small"
+                                :value="builtInTheme ? settings.uiStyle : null"
+                                :disabled="!builtInTheme"
+                                @input="updateSetting('uiStyle', $event)"
+                            >
+                                <el-radio-button label="classic">CLASSIC</el-radio-button>
+                                <el-radio-button label="glass">GLASS</el-radio-button>
+                            </el-radio-group>
+                        </div>
                         <div class="theme-grid">
                             <button
                                 v-for="theme in themeOptions"
@@ -111,6 +127,7 @@
                                 <span>{{ themeLabel(theme) }}</span>
                             </button>
                         </div>
+                        <WallpaperSettings v-if="builtInTheme && settings.uiStyle === 'glass'" />
                     </div>
 
                     <div class="settings-card">
@@ -887,12 +904,14 @@
 
 <script>
 import ipc from '../utils/ipc'
+import WallpaperSettings from '../components/WallpaperSettings.vue'
 import * as themes from '../utils/themes'
 import { createRendererLifecycleScope } from '../utils/rendererLifecycleScope'
 import { getEffectiveNotificationMode } from '../../utils/notificationMode'
 
 export default {
     name: 'SettingsView',
+    components: { WallpaperSettings },
     data() {
         return {
             settings: {
@@ -932,6 +951,9 @@ export default {
         }
     },
     computed: {
+        builtInTheme() {
+            return ['auto', 'light', 'dark'].includes(this.settings.theme)
+        },
         zoomOptions() {
             const options = [80, 90, 100, 110, 125, 150, 175, 200]
             const current = Number(this.settings.zoomFactor)

@@ -1,9 +1,11 @@
 import { defaultThemeStyles, cssThemeVars } from '../components/vac-mod/themes'
 import { ipcRenderer } from 'electron'
+import { glassEnabled } from './chatSurface'
 import fs from 'fs'
 import path from 'path'
 
 var currentTheme = 'light'
+let uiStyle = 'classic'
 
 const styles = {
     container: {
@@ -59,6 +61,8 @@ ${Object.entries(style)
     .join('\n')}
 }`
     document.documentElement.dataset.colorScheme = style['--chat-color-scheme'] === 'dark' ? 'dark' : 'light'
+    glassEnabled.value = style['--chat-surface'] === 'glass'
+    document.documentElement.toggleAttribute('data-chat-glass', glassEnabled.value)
     ipcRenderer.send('theme:set-complete')
 }
 
@@ -112,12 +116,19 @@ export function recalcTheme() {
         }
     })
 
-    return cssThemeVars(customStyles)
+    return {
+        ...cssThemeVars(customStyles),
+        '--chat-surface':
+            defaultStyles === defaultThemeStyles.light || defaultStyles === defaultThemeStyles.dark
+                ? uiStyle
+                : 'custom',
+    }
 }
 
 ipcRenderer.on('theme:sync-theme-data', (_, msg) => {
     if (!msg || !Object.keys(msg).length) return
     console.log('sync theme data', msg)
+    if (msg['--chat-surface'] !== 'custom') uiStyle = msg['--chat-surface'] === 'glass' ? 'glass' : 'classic'
     setupThemeStyles(msg)
 })
 
@@ -126,7 +137,8 @@ ipcRenderer.on('theme:refresh', (_, msg) => {
     updateThemes()
 })
 
-ipcRenderer.on('theme:use', (_, msg) => {
+ipcRenderer.on('theme:use', (_, msg, style) => {
+    uiStyle = style === 'glass' ? 'glass' : 'classic'
     console.log('use theme', msg)
     useTheme(msg)
 })

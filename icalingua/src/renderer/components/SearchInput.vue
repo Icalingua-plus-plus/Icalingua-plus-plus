@@ -1,5 +1,5 @@
 <template>
-    <div class="root">
+    <div class="root chat-suggestions">
         <input
             ref="input"
             spellcheck="false"

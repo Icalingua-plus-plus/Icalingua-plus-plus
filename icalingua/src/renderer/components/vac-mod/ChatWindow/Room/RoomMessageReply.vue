@@ -1,6 +1,6 @@
 <template>
     <transition name="vac-slide-up">
-        <div v-if="messageReply" class="vac-reply-container">
+        <div v-if="messageReply" v-glass-lens="16" class="vac-reply-container">
             <div class="vac-reply-box">
                 <img v-if="isImageFile" :src="replyImageUrl" class="vac-image-reply" @error="onReplyImageError" />
                 <div class="vac-reply-info">
