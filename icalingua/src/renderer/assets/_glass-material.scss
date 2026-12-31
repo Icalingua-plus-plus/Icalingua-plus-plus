@@ -1,3 +1,5 @@
+@use '../../../static/glassBar.css';
+
 // Replace Element's font glyphs in place, preserving the original button and hit area.
 @mixin glass-icon($shapes, $size: 20px) {
     &::before {
@@ -33,15 +35,8 @@
             #ffffff17 48%,
             transparent
         ),
-        linear-gradient(155deg, #ffffff12, transparent 52%), $tint;
-    box-shadow:
-        inset 0 0 0 1px #ffffff47,
-        inset 1px 1.5px 1px #ffffff9c,
-        inset -1px -1px 1px #daefff4d,
-        inset 0 3px 7px #ffffff15,
-        inset 0 -3px 6px #0923431a,
-        0 3px 6px #061a321a,
-        0 9px 24px #061a321a;
+        var(--glass-bar-sheen), $tint;
+    box-shadow: var(--glass-bar-shadow);
 }
 
 @mixin glass-wallpaper {
@@ -70,7 +65,6 @@
     --glass-wallpaper-image: var(--wallpaper-coast);
     --glass-gap: 12px;
     --glass-tint: rgb(239 247 252 / 48%);
-    --glass-bar-tint: rgb(246 251 255 / 44%);
     --glass-overlay: rgb(237 248 255 / 85%);
     --glass-wash: rgb(12 41 64 / 9%);
     --glass-field: rgb(255 255 255 / 29%);
@@ -87,7 +81,6 @@
 
 [data-chat-glass][data-color-scheme='dark'] {
     --glass-tint: rgb(8 21 36 / 44%);
-    --glass-bar-tint: rgb(8 18 34 / 42%);
     --glass-overlay: rgb(13 35 56 / 86%);
     --glass-wash: rgb(5 16 35 / 25%);
     --glass-field: rgb(6 23 42 / 23%);

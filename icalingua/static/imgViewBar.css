@@ -1,0 +1,139 @@
+[data-chat-glass] :is(#BAR, #RATIO, #TIP) {
+    --ink: #10283c;
+    --hover: #ffffff66;
+    --base: #f6fbff;
+    --accent: #00689c;
+    backdrop-filter: blur(6px) saturate(145%) var(--glass-optics, brightness(1));
+    background:
+        radial-gradient(
+            ellipse 78px 46px at var(--glass-light-x, -100px) var(--glass-light-y, -100px),
+            #ffffff57,
+            #ffffff17 48%,
+            transparent
+        ),
+        var(--glass-bar-sheen), color-mix(in srgb, var(--glass-bar-tint) 72%, var(--base));
+    box-shadow: var(--glass-bar-shadow);
+    transition: opacity 180ms ease-out;
+}
+
+[data-chat-glass][data-color-scheme='dark'] :is(#BAR, #RATIO, #TIP) {
+    --ink: #f0f8ff;
+    --hover: #e0f7ff30;
+    --base: #081222;
+    --accent: #9cddff;
+}
+
+[data-chat-glass] #BAR {
+    --bar-height: clamp(64px, 8vh, 84px);
+    --button-size: calc(var(--bar-height) - 14px);
+    --icon-size: clamp(32px, 4vh, 40px);
+    bottom: 16px;
+    width: min(clamp(400px, 50vh, 500px), calc(100vw - 24px));
+    height: var(--bar-height);
+    min-width: 0 !important;
+    min-height: 0;
+    border-radius: 28px;
+}
+
+[data-chat-glass] :is(#RATIO, #TIP) {
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: max-content;
+    max-width: calc(100vw - 64px);
+    height: auto;
+    min-height: 50px;
+    padding: 0 16px;
+    border-radius: 22px;
+    color: var(--ink);
+    transition:
+        opacity 160ms ease-out,
+        visibility 160ms;
+}
+
+[data-chat-glass] :is(#RATIO_TEXT, #TIP_TEXT) {
+    color: inherit;
+    transform: none;
+    font:
+        600 18px/1.4 system-ui,
+        sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-chat-glass] #TIP > div {
+    display: none;
+}
+
+[data-chat-glass] #RATIO .icon {
+    width: 26px;
+    height: 26px;
+    background-image: none !important;
+    background-color: currentColor;
+    mask: var(--viewer-icon) center / contain no-repeat;
+}
+
+[data-chat-glass] #BAR.gallery {
+    width: min(clamp(520px, 50vh, 660px), calc(100vw - 24px));
+}
+
+[data-chat-glass] #BAR_TABLE {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed;
+    padding: 7px 8px;
+    border-spacing: 0;
+}
+
+[data-chat-glass] #BAR td {
+    padding: 0;
+}
+
+[data-chat-glass] #BAR .btn {
+    display: grid;
+    place-items: center;
+    width: min(var(--button-size), 100%);
+    aspect-ratio: 1;
+    height: auto;
+    padding: 0;
+    margin: auto;
+    border-radius: 50%;
+    color: var(--ink);
+    background-image: none !important;
+    transition:
+        background-color 140ms ease,
+        color 140ms ease;
+}
+
+[data-chat-glass] #BAR .btn::before {
+    content: '';
+    width: min(var(--icon-size), 70%);
+    aspect-ratio: 1;
+    background-color: currentColor;
+    mask: var(--viewer-icon) center / contain no-repeat;
+}
+
+[data-chat-glass] #BAR .btn:is(:hover, :focus-visible) {
+    background-color: var(--hover);
+}
+
+[data-chat-glass] #BAR .btn:focus-visible {
+    outline: 2px solid var(--accent);
+}
+
+[data-chat-glass] #BAR .btn:active {
+    background-color: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    [data-chat-glass] :is(#BAR, #RATIO, #TIP) {
+        backdrop-filter: none;
+        background: var(--base);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-chat-glass] :is(#BAR, #RATIO, #TIP),
+    [data-chat-glass] #BAR .btn {
+        transition: none;
+    }
+}

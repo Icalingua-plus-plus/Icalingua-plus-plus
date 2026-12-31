@@ -1,5 +1,12 @@
 const { ipcRenderer } = require('electron')
 
+ipcRenderer.on('imageViewer:theme', (_, glass, dark) => {
+    const root = document.documentElement
+    root.dataset.colorScheme = dark ? 'dark' : 'light'
+    root.toggleAttribute('data-chat-glass', glass)
+    window.dispatchEvent(new Event('viewer-theme-change'))
+})
+
 window.copyImage = (url) => ipcRenderer.send('copyImage', url)
 window.saveSticker = (url) => ipcRenderer.send('saveSticker', url)
 window.downloadImage = (url, saveAs = false) => ipcRenderer.send('downloadImage', url, saveAs)

@@ -7,6 +7,24 @@ import * as configMgr from './configManager'
 var themeList = ['light', 'dark']
 var themeData: any = {}
 
+// Static image viewers do not load the Vue theme service. Only send their appearance.
+const imageViewers = new Set<BrowserWindow>()
+
+function syncViewerTheme(win: BrowserWindow) {
+    if (win.isDestroyed()) return
+    win.webContents.send(
+        'imageViewer:theme',
+        themeData['--chat-surface'] === 'glass',
+        themeData['--chat-color-scheme'] === 'dark',
+    )
+}
+
+export function registerImageViewerTheme(win: BrowserWindow) {
+    imageViewers.add(win)
+    win.webContents.on('did-finish-load', () => syncViewerTheme(win))
+    win.once('closed', () => imageViewers.delete(win))
+}
+
 function syncNativeThemeSource() {
     const theme = configMgr.getConfig().theme
     nativeTheme.themeSource = theme === 'auto' ? 'system' : theme === 'dark' ? 'dark' : 'light'
@@ -57,7 +75,11 @@ ipcMain.on('theme:list-complete', (_, list) => {
 })
 
 ipcMain.on('theme:theme-data', (_, data) => {
+    const changed =
+        data['--chat-surface'] !== themeData['--chat-surface'] ||
+        data['--chat-color-scheme'] !== themeData['--chat-color-scheme']
     themeData = data
+    if (changed) imageViewers.forEach(syncViewerTheme)
 })
 
 ipcMain.on('theme:set-complete', (_) => {

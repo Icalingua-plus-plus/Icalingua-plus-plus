@@ -91,6 +91,16 @@
             pointer-events: none;
         }
 
+        #RATIO_TEXT, #TIP_TEXT {
+            font-size: 20px;
+            line-height: 50px;
+            color: #000;
+        }
+
+        #RATIO_TEXT {
+            transform: translateX(-10%);
+        }
+
         .icon {
             width: 50px;
             height: 50px;
@@ -108,6 +118,8 @@
             transform-origin: center center;
         }
     </style>
+    <link rel="stylesheet" href="glassBar.css">
+    <link rel="stylesheet" href="imgViewBar.css">
     <title>图片查看</title>
     <link rel="stylesheet" href="file-manager/assets/basicContext.min.css">
     <link rel="stylesheet" href="file-manager/assets/themes/default.min.css">
@@ -120,11 +132,11 @@
         <div class='icon'
             style='background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDQ4IDQ4IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCIgZmlsbD0id2hpdGUiIGZpbGwtb3BhY2l0eT0iMC4wMSIvPjxwYXRoIGQ9Ik0yMSAzOEMzMC4zODg4IDM4IDM4IDMwLjM4ODggMzggMjFDMzggMTEuNjExMiAzMC4zODg4IDQgMjEgNEMxMS42MTEyIDQgNCAxMS42MTEyIDQgMjFDNCAzMC4zODg4IDExLjYxMTIgMzggMjEgMzhaIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMSAxNUwyMSAyNyIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xNSAyMUwyNyAyMSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0zMy4yMjE4IDMzLjIyMThMNDEuNzA3MSA0MS43MDcxIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+);'>
         </div>
-        <b id='RATIO_TEXT' style="font-size: 20px; line-height: 50px; color: #000000; transform: translateX(-10%);">100%</b>
+        <b id='RATIO_TEXT'>100%</b>
     </div>
     <div id="TIP">
         <div style="width: 10px;"></div>
-        <b id='TIP_TEXT' style="font-size: 20px; line-height: 50px; color: #000000;">TIP</b>
+        <b id='TIP_TEXT'>TIP</b>
         <div style="width: 10px;"></div>
     </div>
     <div id='BAR'>
@@ -174,6 +186,8 @@
         </table>
     </div>
 </body>
+<script src="glassOptics.js"></script>
+<script src="imgViewBar.js"></script>
 <script src="imgViewDragScroll.js"></script>
 <script>
     const body = document.body
@@ -187,8 +201,24 @@
     const RATIO_TEXT = document.getElementById('RATIO_TEXT')
     const TIP = document.getElementById('TIP')
     const TIP_TEXT = document.getElementById('TIP_TEXT')
-    let RATIO_TIMER = null
-    let TIP_TIMER = null
+    const noticeTimers = new Map()
+    function showNotice(target) {
+        if (document.documentElement.hasAttribute('data-chat-glass')) {
+            const other = target === TIP ? RATIO : TIP
+            clearTimeout(noticeTimers.get(other))
+            noticeTimers.delete(other)
+            other.style.visibility = 'hidden'
+            other.style.opacity = 0
+        }
+        clearTimeout(noticeTimers.get(target))
+        target.style.visibility = 'visible'
+        target.style.opacity = 1
+        noticeTimers.set(target, setTimeout(() => {
+            target.style.visibility = 'hidden'
+            target.style.opacity = 0
+            noticeTimers.delete(target)
+        }, 2000))
+    }
     let BAR_TIMER = null
     let _ratio = 1
 
@@ -490,14 +520,7 @@
     function mkTransform(rotateDeg, currentZoom, showTip = true) {
         if (showTip) {
             RATIO_TEXT.innerText = (_ratio * currentZoom * 100).toFixed(0) + '%'
-            RATIO.style.visibility = 'visible'
-            RATIO.style.opacity = 1
-            if (RATIO_TIMER) clearTimeout(RATIO_TIMER)
-            RATIO_TIMER = setTimeout(() => {
-                RATIO.style.visibility = 'hidden'
-                RATIO.style.opacity = 0
-                RATIO_TIMER = null
-            }, 2000)
+            showNotice(RATIO)
         }
         // 使用 CSS transform: scale 会在分数倍率下暴露 Chromium 的合成图块网格线，
         // 因此始终由 applyImageSize() 直接调整图片布局宽高，transform 仅负责旋转
@@ -576,14 +599,7 @@
 
     function showTips(str) {
         TIP_TEXT.innerText = str
-        TIP.style.visibility = 'visible'
-        TIP.style.opacity = 1
-        if (TIP_TIMER) clearTimeout(TIP_TIMER)
-        TIP_TIMER = setTimeout(() => {
-            TIP.style.visibility = 'hidden'
-            TIP.style.opacity = 0
-            TIP_TIMER = null
-        }, 2000)
+        showNotice(TIP)
     }
 
     function resolveCurrentIndex() {
@@ -1124,6 +1140,7 @@
     })
 
     function applyGalleryNavVisibility(enabled) {
+        BAR.classList.toggle('gallery', enabled)
         if (enabled) {
             BAR.style.minWidth = '500px'
             BAR_TABLE.style.minWidth = '480px'

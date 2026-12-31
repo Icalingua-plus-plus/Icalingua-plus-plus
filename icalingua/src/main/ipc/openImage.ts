@@ -8,6 +8,7 @@ import ui from '../utils/ui'
 import { getStickerGroups, getStickersDir } from '../utils/stickerGroups'
 import md5 from 'md5'
 import { newIcalinguaWindow } from '../../utils/IcalinguaWindow'
+import { registerImageViewerTheme } from '../utils/themes'
 import { getMainWindowScreen } from '../utils/windowManager'
 import { toInteger } from 'lodash'
 import { ensureWinSizeMinimum, getConfig, IMAGE_VIEWER_MIN_SIZE, saveConfigFile } from '../utils/configManager'
@@ -97,6 +98,7 @@ const openImage = (
             if (imageViewerSize.max) {
                 viewerWindow.maximize()
             }
+            registerImageViewerTheme(viewerWindow)
             viewerWindow.loadURL(
                 'file://' + path.join(getStaticPath(), 'imgView.html') + '?' + querystring.stringify({ url }),
             )

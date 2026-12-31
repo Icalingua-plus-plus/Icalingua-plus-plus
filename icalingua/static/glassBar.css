@@ -1,0 +1,12 @@
+/* Shared material for chat surfaces and the standalone image viewer. */
+[data-chat-glass] {
+    --glass-bar-tint: rgb(246 251 255 / 44%);
+    --glass-bar-sheen: linear-gradient(155deg, #ffffff12, transparent 52%);
+    --glass-bar-shadow:
+        inset 0 0 0 1px #ffffff47, inset 1px 1.5px 1px #ffffff9c, inset -1px -1px 1px #daefff4d,
+        inset 0 3px 7px #ffffff15, inset 0 -3px 6px #0923431a, 0 3px 6px #061a321a, 0 9px 24px #061a321a;
+}
+
+[data-chat-glass][data-color-scheme='dark'] {
+    --glass-bar-tint: rgb(8 18 34 / 42%);
+}
