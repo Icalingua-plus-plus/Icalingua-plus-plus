@@ -966,6 +966,7 @@ export default {
                 417: 6,
                 421: 6,
                 431: 6,
+                534: 6,
             }
             const getRandomInt = (max) => {
                 return Math.floor(Math.random() * Math.floor(max)) + 1
