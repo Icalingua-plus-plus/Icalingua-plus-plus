@@ -159,16 +159,6 @@
         .result-item:hover {
             background: var(--glass-hover);
         }
-        .search-bar {
-            flex-wrap: wrap;
-        }
-        .keyword-input {
-            min-width: min(140px, 100%);
-        }
-        .date-range-picker {
-            flex-shrink: 1;
-            max-width: 100%;
-        }
         .el-range-input {
             background: transparent;
             color: var(--glass-text);

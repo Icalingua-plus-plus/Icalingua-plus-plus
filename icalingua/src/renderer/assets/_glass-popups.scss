@@ -516,6 +516,10 @@
             background: transparent;
             border-color: var(--glass-line);
         }
+        .el-date-table td.disabled div {
+            background: transparent;
+            color: color-mix(in srgb, var(--glass-muted) 48%, transparent);
+        }
         .el-date-table td.in-range div {
             background: var(--popup-accent-fill);
         }
@@ -531,7 +535,7 @@
         }
     }
     @media (max-width: 680px) {
-        .el-date-range-picker {
+        .el-date-range-picker:not(.message-search-calendar) {
             width: min(340px, calc(100vw - 16px));
             max-height: 75vh;
             overflow-y: auto;
