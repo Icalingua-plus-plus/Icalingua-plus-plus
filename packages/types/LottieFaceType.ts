@@ -1,4 +1,12 @@
-export const faceIdToLottie = new Map([
+export type LottieFaceInfo = {
+    packId: string
+    lottieId: string
+    lottieType?: number
+    surpriseId?: string
+}
+
+// The map key identifies the qlottie asset directory; packId and lottieId are send-protocol fields.
+export const faceIdToLottie = new Map<number, LottieFaceInfo>([
     [311, { packId: '1', lottieId: '1' }],
     [312, { packId: '1', lottieId: '2' }],
     [314, { packId: '1', lottieId: '4' }],
@@ -49,8 +57,8 @@ export const faceIdToLottie = new Map([
     [426, { packId: '1', lottieId: '54' }],
     [427, { packId: '1', lottieId: '55' }],
     [429, { packId: '1', lottieId: '56', lottieType: 3 }],
+    [431, { packId: '1', lottieId: '56', lottieType: 3, surpriseId: '100' }],
     [430, { packId: '1', lottieId: '57', lottieType: 3 }],
-    [431, { packId: '1', lottieId: '58', lottieType: 3, surpriseId: '100' }],
     [432, { packId: '1', lottieId: '59' }],
     [452, { packId: '1', lottieId: '60' }],
     [450, { packId: '1', lottieId: '61' }],
@@ -65,14 +73,9 @@ export const faceIdToLottie = new Map([
     [460, { packId: '1', lottieId: '70' }],
     [461, { packId: '1', lottieId: '71' }],
     [462, { packId: '1', lottieId: '72' }],
-    [485, { packId: '1', lottieId: '87', lottieType: 3 }],
-    [486, { packId: '1', lottieId: '88', lottieType: 3 }],
-    [487, { packId: '1', lottieId: '89', lottieType: 3, surpriseId: '100' }],
     [488, { packId: '1', lottieId: '90' }],
-    [500, { packId: '1', lottieId: '102', lottieType: 3 }],
-    [501, { packId: '1', lottieId: '103', lottieType: 3 }],
-    [502, { packId: '1', lottieId: '104', lottieType: 3, surpriseId: '100' }],
     [503, { packId: '1', lottieId: '105' }],
+    [515, { packId: '1', lottieId: '117' }],
 
     [364, { packId: '2', lottieId: '1' }],
     [366, { packId: '2', lottieId: '2' }],
@@ -101,7 +104,6 @@ export const faceIdToLottie = new Map([
     [390, { packId: '4', lottieId: '3' }],
     [391, { packId: '4', lottieId: '4' }],
     [388, { packId: '4', lottieId: '5' }],
-    [389, { packId: '4', lottieId: '6' }],
     [386, { packId: '4', lottieId: '7' }],
     [385, { packId: '4', lottieId: '8' }],
     [384, { packId: '4', lottieId: '9' }],
@@ -126,20 +128,21 @@ export const faceIdToLottie = new Map([
     [483, { packId: '4', lottieId: '85' }],
     [484, { packId: '4', lottieId: '86' }],
     [489, { packId: '4', lottieId: '91' }],
-    [490, { packId: '4', lottieId: '92' }],
+    [528, { packId: '4', lottieId: '92' }],
+    [529, { packId: '4', lottieId: '93' }],
     [491, { packId: '4', lottieId: '93' }],
+    [530, { packId: '4', lottieId: '94' }],
     [492, { packId: '4', lottieId: '94' }],
+    [531, { packId: '4', lottieId: '95' }],
     [493, { packId: '4', lottieId: '95' }],
-    [494, { packId: '4', lottieId: '96' }],
-    [495, { packId: '4', lottieId: '97' }],
+    [532, { packId: '4', lottieId: '96', lottieType: 3 }],
+    [533, { packId: '4', lottieId: '97', lottieType: 3 }],
+    [534, { packId: '4', lottieId: '98', lottieType: 3, surpriseId: '100' }],
     [496, { packId: '4', lottieId: '98' }],
+    [535, { packId: '4', lottieId: '99' }],
     [497, { packId: '4', lottieId: '99' }],
+    [536, { packId: '4', lottieId: '100' }],
     [498, { packId: '4', lottieId: '100' }],
-    [499, { packId: '4', lottieId: '101' }],
-    [504, { packId: '4', lottieId: '106' }],
-    [505, { packId: '4', lottieId: '107' }],
-    [506, { packId: '4', lottieId: '108' }],
-    [507, { packId: '4', lottieId: '109' }],
 
     [382, { packId: '5', lottieId: '1' }],
     [383, { packId: '5', lottieId: '2' }],
@@ -149,8 +152,8 @@ export const faceIdToLottie = new Map([
     [381, { packId: '5', lottieId: '6' }],
     [379, { packId: '5', lottieId: '7' }],
     [376, { packId: '5', lottieId: '8' }],
-    [378, { packId: '5', lottieId: '9' }],
-    [377, { packId: '5', lottieId: '10' }],
+    [378, { packId: '5', lottieId: '8' }],
+    [377, { packId: '5', lottieId: '8' }],
 
     [399, { packId: '6', lottieId: '1' }],
     [398, { packId: '6', lottieId: '2' }],
@@ -160,12 +163,13 @@ export const faceIdToLottie = new Map([
     [368, { packId: '6', lottieId: '6' }],
     [369, { packId: '6', lottieId: '7' }],
     [371, { packId: '6', lottieId: '8' }],
-    [372, { packId: '6', lottieId: '9' }],
-    [374, { packId: '6', lottieId: '10' }],
+    [372, { packId: '6', lottieId: '8' }],
+    [374, { packId: '6', lottieId: '8' }],
 
     [433, { packId: '7', lottieId: '1' }],
     [442, { packId: '7', lottieId: '2' }],
     [439, { packId: '7', lottieId: '3' }],
+    [434, { packId: '7', lottieId: '4' }],
     [440, { packId: '7', lottieId: '5' }],
     [437, { packId: '7', lottieId: '6' }],
     [436, { packId: '7', lottieId: '7' }],

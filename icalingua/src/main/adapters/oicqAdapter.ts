@@ -2045,7 +2045,9 @@ const adapter: OicqAdapter = {
                 const qlottie = idReg[1]
                 const faceId = idReg[2]
                 const resultId = idReg[3]
-                const lottieFace = faceIdToLottie.get(Number.parseInt(faceId, 10)) || { packId: '1', lottieId: qlottie }
+                const lottieFace = {
+                    ...(faceIdToLottie.get(Number.parseInt(faceId, 10)) || { packId: '1', lottieId: qlottie }),
+                }
                 const packId = lottieFace.packId
                 let extra = {
                     lottieType: 1,
