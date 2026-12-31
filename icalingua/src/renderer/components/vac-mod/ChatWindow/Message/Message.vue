@@ -100,6 +100,7 @@
                                     message.role !== 'member' &&
                                     !(message.mirai && message.mirai.eqq.type === 'tg')
                                 "
+                                class="glass-role"
                                 style="margin-left: 10px"
                             >
                                 {{ message.role }}

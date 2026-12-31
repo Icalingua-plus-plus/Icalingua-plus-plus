@@ -130,6 +130,7 @@ const SETTINGS_BOOLEAN_KEYS = new Set([
 const SETTINGS_KEYS = new Set([
     ...SETTINGS_BOOLEAN_KEYS,
     'theme',
+    'uiStyle',
     'zoomFactor',
     'keyToSendMessage',
     'clearRoomsBehavior',
@@ -156,6 +157,10 @@ ipcMain.handle('updateSettings', async (event, patch: Record<string, any>) => {
         if (SETTINGS_BOOLEAN_KEYS.has(key)) {
             if (typeof value !== 'boolean') continue
             ;(config as any)[key] = value
+            changed.add(key)
+        } else if (key === 'uiStyle') {
+            if (value !== 'classic' && value !== 'glass') continue
+            config.uiStyle = value
             changed.add(key)
         } else if (key === 'theme') {
             if (typeof value !== 'string' || !value) continue
@@ -198,7 +203,7 @@ ipcMain.handle('updateSettings', async (event, patch: Record<string, any>) => {
     if (!changed.size) return config
 
     saveConfigFile()
-    if (changed.has('theme')) {
+    if (changed.has('theme') || changed.has('uiStyle')) {
         if (config.theme === 'auto') themes.autoSetTheme()
         else themes.useTheme(config.theme)
     }

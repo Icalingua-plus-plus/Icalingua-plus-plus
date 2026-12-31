@@ -26,7 +26,8 @@
                 clearable
                 :disabled="loading"
                 :picker-options="datePickerOptions"
-                :append-to-body="false"
+                align="right"
+                popper-class="message-search-calendar"
                 @change="handleDateRangeChange"
             />
             <el-button type="primary" size="medium" @click="doSearch" :loading="loading">搜索</el-button>
@@ -297,6 +298,7 @@ export default {
 
 .search-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     padding: 12px 16px;
     gap: 8px;
@@ -307,12 +309,23 @@ export default {
 
 .keyword-input {
     flex: 1;
-    min-width: 0;
+    min-width: min(140px, 100%);
 }
 
 .date-range-picker {
-    flex: 0 0 350px;
+    flex: 0 1 350px;
     width: 350px;
+    max-width: 100%;
+}
+
+@media (max-width: 680px) {
+    .keyword-input {
+        flex-basis: 100%;
+    }
+    .date-range-picker {
+        flex: 1 1 0;
+        min-width: 0;
+    }
 }
 
 .search-results {
@@ -457,4 +470,33 @@ export default {
 
 <style lang="scss">
 @import '../components/vac-mod/styles/index.scss';
+
+// Element mounts the calendar under body, outside the clipped search surface.
+.el-date-range-picker.message-search-calendar {
+    box-sizing: border-box;
+    width: min(646px, calc(100vw - 128px));
+    .el-picker-panel__body-wrapper {
+        max-height: max(120px, calc(100vh - 142px));
+        overflow-y: auto;
+        border-radius: inherit;
+    }
+    .el-picker-panel__body {
+        min-width: 0;
+    }
+    @media (max-width: 680px) {
+        width: min(340px, calc(100vw - 40px));
+        .el-picker-panel__body-wrapper {
+            max-height: max(120px, calc(100vh - 184px));
+        }
+        .el-date-range-picker__content {
+            width: 100%;
+            padding: 8px 12px;
+            border: 0;
+        }
+    }
+    @media (max-width: 480px) {
+        inset-inline: 0 !important;
+        margin-inline: auto;
+    }
+}
 </style>

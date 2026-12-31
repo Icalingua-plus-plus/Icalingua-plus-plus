@@ -1,6 +1,6 @@
 <template>
-    <div id="app">
-        <router-view></router-view>
+    <div id="app" :class="$route.meta.appClass">
+        <router-view :class="$route.meta.viewClass" />
     </div>
 </template>
 
@@ -9,6 +9,8 @@ import fs from 'fs'
 import path from 'path'
 import ipc from './utils/ipc'
 import * as themes from './utils/themes'
+import { watchWallpaper } from './utils/wallpaper'
+import { createRendererLifecycleScope } from './utils/rendererLifecycleScope'
 
 function dynamicLoadCss(url) {
     const head = document.getElementsByTagName('head')[0]
@@ -30,11 +32,13 @@ function dynamicLoadJs(url) {
 export default {
     name: 'app',
     async created() {
+        this.lifecycleScope = createRendererLifecycleScope()
         const isLogin = this.$route.path === '/login'
         if (isLogin) themes.applyLightTheme()
 
         const STORE_PATH = await ipc.getStorePath()
         if (!isLogin) {
+            this.lifecycleScope.addCleanup(watchWallpaper(STORE_PATH))
             themes.$$DON_CALL$$fetchThemes(STORE_PATH)
         }
         if (fs.existsSync(path.join(STORE_PATH, 'style.css'))) {
@@ -45,6 +49,9 @@ export default {
             console.log('custom js applied')
             dynamicLoadJs('file://' + path.join(STORE_PATH, 'addon.js'))
         }
+    },
+    beforeDestroy() {
+        this.lifecycleScope.dispose()
     },
 }
 </script>
@@ -84,3 +91,5 @@ div#app {
     -webkit-user-select: none;
 }
 </style>
+
+<style lang="scss" src="./assets/chat-glass.scss"></style>

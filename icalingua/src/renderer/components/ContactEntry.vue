@@ -18,9 +18,7 @@
                         <div class="contact-entry-desc">
                             {{ displayId }}
                         </div>
-                        <div class="contact-entry-role">
-                            {{ roleName }}
-                        </div>
+                        <div class="contact-entry-role">{{ roleName }}</div>
                     </div>
                 </div>
             </div>

@@ -1,5 +1,5 @@
 <template>
-    <div class="bg" :class="{ 'bg-bottom': bottomMode }" ondragstart="return false">
+    <div class="bg chat-stickers" :class="{ 'bg-bottom': bottomMode }" ondragstart="return false">
         <div class="head" :class="{ 'head-compact': bottomMode }">
             <div class="title">
                 <a @click="setPanel('stickers')" :class="{ selected: panel === 'stickers' }">Stickers</a>

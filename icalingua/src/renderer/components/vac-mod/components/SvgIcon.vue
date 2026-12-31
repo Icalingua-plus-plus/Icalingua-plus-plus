@@ -7,11 +7,27 @@
         height="24"
         :viewBox="`0 0 ${size} ${size}`"
     >
-        <path :id="svgId" :d="svgItem.find((item) => item.name === name).path" />
+        <path :id="svgId" :d="glassPath || svgItem.find((item) => item.name === name).path" />
     </svg>
 </template>
 
 <script>
+import { glassEnabled } from '../../../utils/chatSurface'
+
+const glassPaths = {
+    loudspeaker: 'M4 9h5l10-5v16L9 15H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2ZM9 9v6m-4 0 1.5 5h3L8 15m14-5v4',
+    folder: 'M3 18V6a2 2 0 0 1 2-2h5l2.5 3H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',
+    album: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l5-5 4 4 5-6 4 5M10 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0Z',
+    'message-star':
+        'M6 4h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H9l-5 3v-4a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3ZM12 7.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.3-2.6 1.3.5-2.9-2.1-2 2.9-.4Z',
+    paperclip:
+        'M8.5 12.5 15 6a3 3 0 0 1 4.25 4.25l-8.5 8.5a5 5 0 0 1-7.07-7.07l9-9M8.5 12.5a1.25 1.25 0 0 0 1.77 1.77L16 8.5',
+    send: 'M3 3.5 21.5 12 3 20.5 5 12 3 3.5ZM5 12h16',
+    emoji: 'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM8 14.5q4 5 8 0M9 9v.7M15 9v.7',
+    microphone: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6',
+    'microphone-off': 'M9 5a3 3 0 0 1 6 0v5M9 9v2a3 3 0 0 0 4 2.8M5 11a7 7 0 0 0 12 5m2-5-.4 2.3M3 3l18 18',
+}
+
 export default {
     name: 'SvgIcon',
 
@@ -143,7 +159,11 @@ export default {
             const param = this.param ? '-' + this.param : ''
             return `vac-icon-${this.name}${param}`
         },
+        glassPath() {
+            return glassEnabled.value && glassPaths[this.name]
+        },
         size() {
+            if (this.glassPath) return '24'
             return this.svgItem.find((item) => item.name === this.name).large ? '512' : '24'
         },
     },
@@ -151,6 +171,18 @@ export default {
 </script>
 
 <style lang="scss">
+@each $icon in loudspeaker, folder, album, message-star, paperclip, send, send-disabled, emoji, emoji-reaction,
+    microphone, microphone-off
+{
+    [data-chat-glass] #vac-icon-#{$icon} {
+        fill: none;
+        stroke: var(--chat-icon-color-#{$icon});
+        stroke-width: 1.75;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+}
+
 #vac-icon-search {
     fill: var(--chat-icon-color-search);
 }

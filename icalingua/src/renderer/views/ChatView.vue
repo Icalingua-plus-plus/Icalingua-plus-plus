@@ -1,132 +1,133 @@
 <template>
     <div ondragstart="return false">
-        <Multipane class="el-main" @paneResize="roomPanelResize" @paneResizeStop="roomPanelResizeStop">
-            <!-- main chat view -->
-            <el-aside
-                width="65px"
-                class="chat-groups-container"
-                v-if="!disableChatGroups"
-                v-show="!useSinglePanel || !showSinglePanel || (showSinglePanel && showPanel === 'contact')"
-            >
-                <div class="head">
-                    <el-popover placement="right-end" :title="username" trigger="hover" :content="`${account}`">
-                        <a slot="reference" @click="chroom(account)" style="cursor: pointer">
-                            <el-avatar :src="getAvatarUrl(account)" />
-                        </a>
-                    </el-popover>
-                </div>
-                <!-- chat groups -->
-                <div class="chat-group-wrapper">
-                    <div
-                        class="chat-group"
-                        ref="chatGroupContainer"
-                        @scroll="onChatGroupScroll"
-                        @mousedown="handleMouseDown"
-                    >
-                        <SideBarIcon
-                            icon="el-icon-chat-square"
-                            name="All Chats"
-                            title="查看所有会话"
-                            :selected="selectedChatGroup === 'chats'"
-                            :redPoint="chatGroupsUnreadCount['chats']"
-                            @click="selectChatGroup('chats')"
-                        />
-                        <SideBarIcon
-                            name="Group"
-                            title="查看所有群聊"
-                            :selected="selectedChatGroup === 'group'"
-                            :redPoint="chatGroupsUnreadCount['group']"
-                            @click="selectChatGroup('group')"
-                        >
-                            <GroupChatIcon slot="icon" />
-                        </SideBarIcon>
-                        <SideBarIcon
-                            icon="el-icon-user"
-                            name="Private"
-                            title="查看所有私聊"
-                            :selected="selectedChatGroup === 'private'"
-                            :redPoint="chatGroupsUnreadCount['private']"
-                            @click="selectChatGroup('private')"
-                        />
-                        <SideBarIcon
-                            v-if="notificationMode === 'qq'"
-                            icon="el-icon-collection"
-                            name="群助手"
-                            title="查看群助手"
-                            :selected="selectedChatGroup === 'assistant'"
-                            :redPoint="chatGroupsUnreadCount['assistant']"
-                            @click="selectChatGroup('assistant')"
-                        />
-                        <SideBarIcon
-                            v-for="chatGroup in chatGroups"
-                            :key="chatGroup.name"
-                            icon="el-icon-folder"
-                            :name="chatGroup.name"
-                            :selected="selectedChatGroup === chatGroup.name"
-                            :redPoint="chatGroupsUnreadCount[chatGroup.name]"
-                            @click="selectChatGroup(chatGroup.name)"
-                            :title="`查看分组：${chatGroup.name}`"
-                            @click-middle="removeChatGroup(chatGroup.name)"
-                            @click-right="updateChatGroup(chatGroup.name)"
-                        />
-                        <SideBarIcon
-                            icon="el-icon-edit-outline"
-                            name="Edit"
-                            title="编辑分组"
-                            @click="chatGroupEditorVisible = true"
-                        />
-                        <SideBarIcon
-                            icon="el-icon-s-unfold"
-                            name="Next"
-                            @click="switchUnreadRoom"
-                            v-if="isSteamVrRunning"
-                        />
-                        <div style="height: 10px"></div>
-                    </div>
-                    <div
-                        v-show="showChatGroupScrollbar"
-                        class="custom-scrollbar-group"
-                        :class="{ 'is-dragging': chatGroupIsDragging }"
-                        @mousedown.prevent="onGroupTrackMouseDown"
-                    >
-                        <div
-                            ref="chatGroupScrollbarThumb"
-                            class="custom-scrollbar-group-thumb"
-                            :style="{
-                                height: groupThumbHeight + 'px',
-                            }"
-                            @mousedown.prevent.stop="onGroupThumbMouseDown"
-                        />
-                    </div>
-                </div>
-            </el-aside>
+        <Multipane class="el-main glass-chat" @paneResize="roomPanelResize" @paneResizeStop="roomPanelResizeStop">
+            <!-- Keep the resize handle immediately after its target inside the shared surface. -->
             <div
-                class="panel rooms-panel"
-                :class="{ 'avatar-only': roomPanelAvatarOnly, 'is-single': showSinglePanel }"
-                :style="{ width: roomPanelWidth + 'px' }"
-                v-show="!useSinglePanel || !showSinglePanel || (showSinglePanel && showPanel === 'contact')"
-                ref="roomPanel"
+                v-show="!useSinglePanel || !showSinglePanel || showPanel === 'contact'"
+                v-glass-lens="24"
+                class="conversation-pane layout-v"
+                :class="{ 'is-single': showSinglePanel }"
             >
-                <TheRoomsPanel
-                    ref="roomsPanel"
-                    :rooms="visibleRooms"
-                    :selected="selectedRoom"
-                    :priority="priority"
-                    :notificationMode="notificationMode"
-                    :account="account"
-                    :username="username"
-                    :selectedChatGroup="selectedChatGroup"
-                    :allRooms="rooms"
-                    :disableChatGroups="disableChatGroups"
-                    :roomPanelAvatarOnly="roomPanelAvatarOnly"
-                    :removeGroupNameEmotes="removeGroupNameEmotes"
-                    :usePanguJs="usePanguJsRecv"
-                    @chroom="chroom"
-                    @show-contacts="contactsShown = true"
-                    @update-sorted-rooms="(sortedRooms) => (this.sortedRooms = sortedRooms)"
-                />
+                <el-aside width="65px" class="chat-groups-container" v-if="!disableChatGroups">
+                    <div class="head">
+                        <el-popover placement="right-end" :title="username" trigger="hover" :content="`${account}`">
+                            <a slot="reference" @click="chroom(account)" style="cursor: pointer">
+                                <el-avatar :src="getAvatarUrl(account)" />
+                            </a>
+                        </el-popover>
+                    </div>
+                    <!-- chat groups -->
+                    <div class="chat-group-wrapper">
+                        <div
+                            class="chat-group"
+                            ref="chatGroupContainer"
+                            @scroll="onChatGroupScroll"
+                            @mousedown="handleMouseDown"
+                        >
+                            <SideBarIcon
+                                icon="el-icon-chat-square"
+                                name="All Chats"
+                                title="查看所有会话"
+                                :selected="selectedChatGroup === 'chats'"
+                                :redPoint="chatGroupsUnreadCount['chats']"
+                                @click="selectChatGroup('chats')"
+                            />
+                            <SideBarIcon
+                                name="Group"
+                                title="查看所有群聊"
+                                :selected="selectedChatGroup === 'group'"
+                                :redPoint="chatGroupsUnreadCount['group']"
+                                @click="selectChatGroup('group')"
+                            >
+                                <GroupChatIcon slot="icon" />
+                            </SideBarIcon>
+                            <SideBarIcon
+                                icon="el-icon-user"
+                                name="Private"
+                                title="查看所有私聊"
+                                :selected="selectedChatGroup === 'private'"
+                                :redPoint="chatGroupsUnreadCount['private']"
+                                @click="selectChatGroup('private')"
+                            />
+                            <SideBarIcon
+                                v-if="notificationMode === 'qq'"
+                                icon="el-icon-collection"
+                                name="群助手"
+                                title="查看群助手"
+                                :selected="selectedChatGroup === 'assistant'"
+                                :redPoint="chatGroupsUnreadCount['assistant']"
+                                @click="selectChatGroup('assistant')"
+                            />
+                            <SideBarIcon
+                                v-for="chatGroup in chatGroups"
+                                :key="chatGroup.name"
+                                icon="el-icon-folder"
+                                :name="chatGroup.name"
+                                :selected="selectedChatGroup === chatGroup.name"
+                                :redPoint="chatGroupsUnreadCount[chatGroup.name]"
+                                @click="selectChatGroup(chatGroup.name)"
+                                :title="`查看分组：${chatGroup.name}`"
+                                @click-middle="removeChatGroup(chatGroup.name)"
+                                @click-right="updateChatGroup(chatGroup.name)"
+                            />
+                            <SideBarIcon
+                                icon="el-icon-edit-outline"
+                                name="Edit"
+                                title="编辑分组"
+                                @click="chatGroupEditorVisible = true"
+                            />
+                            <SideBarIcon
+                                icon="el-icon-s-unfold"
+                                name="Next"
+                                @click="switchUnreadRoom"
+                                v-if="isSteamVrRunning"
+                            />
+                            <div style="height: 10px"></div>
+                        </div>
+                        <div
+                            v-show="showChatGroupScrollbar"
+                            class="custom-scrollbar-group"
+                            :class="{ 'is-dragging': chatGroupIsDragging }"
+                            @mousedown.prevent="onGroupTrackMouseDown"
+                        >
+                            <div
+                                ref="chatGroupScrollbarThumb"
+                                class="custom-scrollbar-group-thumb"
+                                :style="{
+                                    height: groupThumbHeight + 'px',
+                                }"
+                                @mousedown.prevent.stop="onGroupThumbMouseDown"
+                            />
+                        </div>
+                    </div>
+                </el-aside>
+                <div
+                    class="panel rooms-panel"
+                    :class="{ 'avatar-only': roomPanelAvatarOnly, 'is-single': showSinglePanel }"
+                    :style="{ width: roomPanelWidth + 'px' }"
+                    ref="roomPanel"
+                >
+                    <TheRoomsPanel
+                        ref="roomsPanel"
+                        :rooms="visibleRooms"
+                        :selected="selectedRoom"
+                        :priority="priority"
+                        :notificationMode="notificationMode"
+                        :account="account"
+                        :username="username"
+                        :selectedChatGroup="selectedChatGroup"
+                        :allRooms="rooms"
+                        :disableChatGroups="disableChatGroups"
+                        :roomPanelAvatarOnly="roomPanelAvatarOnly"
+                        :removeGroupNameEmotes="removeGroupNameEmotes"
+                        :usePanguJs="usePanguJsRecv"
+                        @chroom="chroom"
+                        @show-contacts="contactsShown = true"
+                        @update-sorted-rooms="(sortedRooms) => (this.sortedRooms = sortedRooms)"
+                    />
+                </div>
+                <MultipaneResizer style="z-index: 3" />
             </div>
-            <MultipaneResizer style="z-index: 3" />
             <div
                 class="chat-area"
                 v-show="!useSinglePanel || !showSinglePanel || (showSinglePanel && showPanel === 'chat')"
@@ -244,6 +245,7 @@
                     <transition name="vac-stickers-panel-bottom">
                         <div
                             v-show="panel && selectedRoomId"
+                            v-glass-lens="22"
                             class="panel sticker-bottom-container"
                             :style="{ height: stickerPanelHeight + 'px' }"
                         >
@@ -273,6 +275,7 @@
                     <div
                         :style="{ minWidth: '300px', width: '320px', maxWidth: '500px' }"
                         v-show="panel && selectedRoomId"
+                        v-glass-lens="22"
                         class="panel panel-right sticker-panel-popup"
                     >
                         <Stickers
@@ -327,7 +330,7 @@
         <CommonGroupsDialog @chroom="chroom" />
         <StickerMoveDialog ref="stickerMoveDialog" />
         <DialogAskCheckUpdate :show.sync="dialogAskCheckUpdateVisible" />
-        <el-dialog title="发送骰子" :visible.sync="sendDiceShown">
+        <el-dialog custom-class="random-choice-dialog" title="发送骰子" :visible.sync="sendDiceShown">
             <div class="random-select">
                 <el-button @click="sendDice(1)">1</el-button>
                 <el-button @click="sendDice(2)">2</el-button>
@@ -342,7 +345,7 @@
                 <el-button type="primary" @click="sendDice(0)">随机</el-button>
             </span>
         </el-dialog>
-        <el-dialog title="发送猜拳" :visible.sync="sendRpsShown">
+        <el-dialog custom-class="random-choice-dialog" title="发送猜拳" :visible.sync="sendRpsShown">
             <div class="random-select">
                 <el-button @click="sendRps(1)">石头</el-button>
                 <el-button @click="sendRps(2)">剪刀</el-button>
@@ -355,6 +358,7 @@
             </span>
         </el-dialog>
         <el-dialog
+            custom-class="file-choice-dialog"
             :title="tempFileName"
             :visible.sync="chooseFileTypeShown"
             :close-on-click-modal="false"
@@ -1069,6 +1073,7 @@ Chromium ${process.versions.chrome}`
             try {
                 await this.$confirm(promptText, '删除消息', {
                     confirmButtonText: '删除',
+                    confirmButtonClass: 'popup-danger',
                     cancelButtonText: '取消',
                     type: 'warning',
                 })

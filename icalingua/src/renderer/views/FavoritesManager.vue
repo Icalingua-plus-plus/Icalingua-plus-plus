@@ -76,7 +76,7 @@
                                 size="small"
                                 clearable
                                 prefix-icon="el-icon-search"
-                                :placeholder="'搜索标题、摘要或文件名（' + modKey + '+F）'"
+                                v-bind="searchHints"
                                 @keydown.native.esc="keyword ? (keyword = '') : $event.target.blur()"
                                 @keydown.native.down.prevent="moveCursor(1, true)"
                                 aria-label="搜索收藏"
@@ -356,6 +356,7 @@ import {
     mergeFavoritePage,
     favoritePageSignature,
 } from '../utils/favorites'
+import { glassEnabled } from '../utils/chatSurface'
 import * as themes from '../utils/themes'
 import '../assets/favorites.css'
 
@@ -413,6 +414,10 @@ export default {
         }
     },
     computed: {
+        searchHints() {
+            const hint = '搜索标题、摘要或文件名（' + this.modKey + '+F）'
+            return glassEnabled.value ? { placeholder: '搜索收藏', title: hint } : { placeholder: hint }
+        },
         busy() {
             return this.loading || this.loadingMore || this.mutationBusy || this.groupBusy
         },
@@ -521,7 +526,7 @@ export default {
             const theme = themes.recalcTheme()
             this.previewColors = {
                 foreground: theme['--chat-color'],
-                background: theme['--chat-content-bg-color'],
+                background: theme['--chat-surface'] === 'glass' ? 'transparent' : theme['--chat-content-bg-color'],
                 accent: theme['--panel-color-sticker-type-selected'],
                 border: theme['--chat-markdown-border'],
                 codeBackground: theme['--chat-markdown-bg'],
@@ -861,6 +866,7 @@ export default {
             try {
                 await this.$confirm(`确定删除这 ${ids.length} 条收藏吗？删除后无法恢复。`, '删除收藏', {
                     confirmButtonText: '删除',
+                    confirmButtonClass: 'popup-danger',
                     cancelButtonText: '取消',
                     type: 'warning',
                     customClass: 'favorites-message-box',
@@ -942,6 +948,7 @@ export default {
             try {
                 await this.$confirm(`确定删除分组“${group.name}”吗？`, '删除分组', {
                     confirmButtonText: '删除',
+                    confirmButtonClass: 'popup-danger',
                     cancelButtonText: '取消',
                     type: 'warning',
                     customClass: 'favorites-message-box',

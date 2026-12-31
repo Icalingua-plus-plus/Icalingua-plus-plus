@@ -7,6 +7,24 @@ import * as configMgr from './configManager'
 var themeList = ['light', 'dark']
 var themeData: any = {}
 
+// Static image viewers do not load the Vue theme service. Only send their appearance.
+const imageViewers = new Set<BrowserWindow>()
+
+function syncViewerTheme(win: BrowserWindow) {
+    if (win.isDestroyed()) return
+    win.webContents.send(
+        'imageViewer:theme',
+        themeData['--chat-surface'] === 'glass',
+        themeData['--chat-color-scheme'] === 'dark',
+    )
+}
+
+export function registerImageViewerTheme(win: BrowserWindow) {
+    imageViewers.add(win)
+    win.webContents.on('did-finish-load', () => syncViewerTheme(win))
+    win.once('closed', () => imageViewers.delete(win))
+}
+
 function syncNativeThemeSource() {
     const theme = configMgr.getConfig().theme
     nativeTheme.themeSource = theme === 'auto' ? 'system' : theme === 'dark' ? 'dark' : 'light'
@@ -31,12 +49,12 @@ export function getThemeBackgroundColor() {
 }
 
 /** 向支持主题的应用页面广播，排除固定浅色的登录页和外部网页。 */
-function sendThemeToWindows(channel: string, theme?: string) {
+export function sendThemeToWindows(channel: string, ...args: unknown[]) {
     const appUrl = new URL(getWinUrl()).href.split('#')[0]
     for (const win of BrowserWindow.getAllWindows()) {
         if (win.isDestroyed()) continue
         const [url, route] = win.webContents.getURL().split('#')
-        if (url === appUrl && route?.split('?')[0] !== '/login') win.webContents.send(channel, theme)
+        if (url === appUrl && route?.split('?')[0] !== '/login') win.webContents.send(channel, ...args)
     }
 }
 
@@ -46,7 +64,7 @@ export function refreshTheme() {
 
 export function useTheme(theme: string) {
     syncNativeThemeSource()
-    sendThemeToWindows('theme:use', theme)
+    sendThemeToWindows('theme:use', theme, configMgr.getConfig().uiStyle)
 }
 
 ipcMain.on('theme:list-complete', (_, list) => {
@@ -57,7 +75,11 @@ ipcMain.on('theme:list-complete', (_, list) => {
 })
 
 ipcMain.on('theme:theme-data', (_, data) => {
+    const changed =
+        data['--chat-surface'] !== themeData['--chat-surface'] ||
+        data['--chat-color-scheme'] !== themeData['--chat-color-scheme']
     themeData = data
+    if (changed) imageViewers.forEach(syncViewerTheme)
 })
 
 ipcMain.on('theme:set-complete', (_) => {

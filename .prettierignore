@@ -14,3 +14,4 @@ build
 *.json
 .husky
 *.ejs
+icalingua/src/renderer/assets/wallpapers/*.webp

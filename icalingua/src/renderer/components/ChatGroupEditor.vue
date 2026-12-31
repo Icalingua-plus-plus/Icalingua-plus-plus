@@ -1,5 +1,11 @@
 <template>
-    <el-dialog title="编辑分组" :visible.sync="dialogVisible" width="400px" @close="$emit('update:visible', false)">
+    <el-dialog
+        custom-class="group-editor-dialog"
+        title="编辑分组"
+        :visible.sync="dialogVisible"
+        width="400px"
+        @close="$emit('update:visible', false)"
+    >
         <div class="editor-content">
             <div class="group-help" role="note">
                 <i class="el-icon-info"></i>
@@ -38,7 +44,11 @@
                         </div>
                         <div class="group-actions">
                             <el-tooltip content="包含所有私聊" placement="top" :open-delay="500">
-                                <el-switch v-model="group.includeAllPersonal" size="mini" active-color="#67C23A" />
+                                <el-switch
+                                    v-model="group.includeAllPersonal"
+                                    size="mini"
+                                    active-color="var(--popup-action, #67C23A)"
+                                />
                             </el-tooltip>
                             <el-button type="text" icon="el-icon-edit" size="mini" @click="startRename(idx)" />
                             <el-button
@@ -160,6 +170,7 @@ export default {
             const name = this.localGroups[idx].name
             this.$confirm(`确定删除分组「${name}」？`, '提示', {
                 confirmButtonText: '确定',
+                confirmButtonClass: 'popup-danger',
                 cancelButtonText: '取消',
                 type: 'warning',
             })

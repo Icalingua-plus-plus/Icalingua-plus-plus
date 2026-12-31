@@ -1,12 +1,18 @@
 <template>
-    <a :title="title" @click="$emit('click')" @click.middle="$emit('click-middle')" @click.right="$emit('click-right')">
-        <div :class="{ selected }">
+    <a
+        :aria-current="selected ? 'true' : null"
+        :title="title"
+        @click="$emit('click')"
+        @click.middle="$emit('click-middle')"
+        @click.right="$emit('click-right')"
+    >
+        <div class="chat-nav-item" :class="{ selected }">
             <span class="icon-wrapper">
                 <slot name="icon"><i :class="icon"></i></slot>
                 <span v-if="redPoint > 0" class="redPoint">{{ redPoint }}</span>
             </span>
             <br />
-            {{ name }}
+            <span class="chat-nav-label">{{ name }}</span>
         </div>
     </a>
 </template>

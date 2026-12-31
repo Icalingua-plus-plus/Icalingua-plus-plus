@@ -1,6 +1,6 @@
 <template>
     <a @click="$emit('click')" @dblclick="$emit('dblclick')" @click.right="$emit('contextmenu', $event)">
-        <div class="root" :class="{ selected }">
+        <div class="root chat-room-row" :class="{ selected }">
             <div class="entry">
                 <div class="left">
                     <el-badge value="@" :type="room.at === 'all' ? 'warning' : undefined" :hidden="!room.at">
@@ -36,7 +36,7 @@
                             {{ timestamp }}
                         </div>
                     </div>
-                    <div class="flex">
+                    <div class="flex" :class="{ 'has-preview': lastSender || (room.unreadCount && !isBlocked) }">
                         <div class="desc" :title="lastSender ? lastSender + ': ' + desc : desc">
                             <span v-if="lastSender" style="color: var(--panel-color-username)">{{ lastSender }}: </span>
                             {{ desc }}

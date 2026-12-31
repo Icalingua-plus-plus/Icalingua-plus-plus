@@ -1,6 +1,6 @@
 <template>
     <transition name="vac-slide-up">
-        <div v-if="showForwardPanel" class="vac-forward-container">
+        <div v-if="showForwardPanel" v-glass-lens="16" class="vac-forward-container" role="group" aria-label="多选消息">
             <div class="vac-forward-box">
                 <el-button
                     v-if="!standalone"
@@ -51,13 +51,15 @@
             </div>
 
             <div class="vac-icon-forward">
-                <div class="vac-svg-button" @click="stopForward(false)">
+                <button type="button" class="vac-svg-button" aria-label="退出多选" @click="stopForward(false)">
                     <slot name="forward-close-icon">
                         <svg-icon name="close-outline" />
                     </slot>
-                </div>
+                </button>
             </div>
-            <div class="vac-selected-counter" v-if="showForwardPanel">已选 {{ msgsToForward.length }} 条消息</div>
+            <div class="vac-selected-counter" role="status" aria-live="polite">
+                已选 {{ msgsToForward.length }} 条消息
+            </div>
         </div>
     </transition>
 </template>
@@ -193,6 +195,12 @@ export default {
 
     .vac-icon-forward {
         margin-left: 10px;
+
+        button {
+            background: transparent;
+            border: 0;
+            padding: 0;
+        }
 
         svg {
             height: 20px;
