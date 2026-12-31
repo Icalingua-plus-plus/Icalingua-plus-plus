@@ -1,7 +1,19 @@
 <template>
     <a @click="$emit('click')" @dblclick="$emit('dblclick')" @click.right="$emit('contextmenu', $event)">
-        <div class="root chat-room-row" :class="{ selected }">
+        <div
+            class="root chat-room-row"
+            :class="{
+                selected: selectable ? checked : selected,
+                'is-selectable': selectable,
+                'is-current-room': selectable && selected,
+            }"
+            :role="selectable ? 'checkbox' : undefined"
+            :aria-checked="selectable ? String(checked) : undefined"
+        >
             <div class="entry">
+                <span v-if="selectable" class="forward-check" :class="{ checked }" aria-hidden="true">
+                    <i v-if="checked" class="el-icon-check"></i>
+                </span>
                 <div class="left">
                     <el-badge value="@" :type="room.at === 'all' ? 'warning' : undefined" :hidden="!room.at">
                         <div class="avatar-container">
@@ -10,8 +22,16 @@
                                 class="sub-avatar"
                                 :size="20"
                                 :src="roomSubAvatar"
-                                v-if="room.users.length > 2 && room.lastMessage && room.lastMessage.userId"
+                                v-if="
+                                    !(selectable && checked) &&
+                                    room.users.length > 2 &&
+                                    room.lastMessage &&
+                                    room.lastMessage.userId
+                                "
                             />
+                            <span v-if="selectable && checked" class="avatar-check-badge" aria-hidden="true">
+                                <i class="el-icon-check"></i>
+                            </span>
                         </div>
                         <el-badge
                             class="avatar-only-unread"
@@ -69,6 +89,14 @@ export default {
         },
         removeEmotes: Boolean,
         usePanguJs: Boolean,
+        selectable: {
+            type: Boolean,
+            default: false,
+        },
+        checked: {
+            type: Boolean,
+            default: false,
+        },
     },
     computed: {
         isMuted() {
@@ -227,6 +255,64 @@ a {
 
 .avatar-container {
     position: relative;
+}
+
+.root.is-selectable {
+    cursor: pointer;
+}
+
+.forward-check {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    margin-right: 10px;
+    border-radius: 50%;
+    border: 1.5px solid var(--panel-color-icon, #909399);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    font-size: 11px;
+    color: #fff;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
+}
+
+.forward-check.checked {
+    background-color: var(--glass-accent, var(--chat-icon-color-file, #1976d2));
+    border-color: var(--glass-accent, var(--chat-icon-color-file, #1976d2));
+}
+
+.rooms-panel.avatar-only .forward-check {
+    display: none;
+}
+
+.avatar-check-badge {
+    display: none;
+}
+
+.rooms-panel.avatar-only .avatar-check-badge {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background-color: var(--glass-accent, var(--chat-icon-color-file, #1976d2));
+    color: #fff;
+    border: 2px solid var(--panel-background, #fff);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    box-sizing: border-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .forward-check {
+        transition: none;
+    }
 }
 
 .sub-avatar {

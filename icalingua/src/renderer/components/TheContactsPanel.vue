@@ -1,17 +1,28 @@
 <template>
-    <div class="contacts-root">
+    <div class="contacts-root" :class="{ 'is-embedded': embedded }">
         <div class="contacts-head-container">
             <div class="contacts-head">
-                <el-input v-model="searchContext" placeholder="Search" prefix-icon="el-icon-search" clearable />
-                <span class="el-icon-refresh-right icon-button" @click="refresh" />
+                <el-input
+                    v-model="searchContext"
+                    placeholder="搜索联系人 / 群聊"
+                    prefix-icon="el-icon-search"
+                    clearable
+                />
+                <span
+                    class="el-icon-refresh-right icon-button"
+                    title="刷新列表"
+                    aria-label="刷新列表"
+                    @click="refresh"
+                />
             </div>
         </div>
 
         <div class="contacts-content">
             <el-tabs v-model="activeName" :stretch="true">
-                <el-tab-pane label="Friends" name="friends" />
-                <el-tab-pane label="Groups" name="groups" />
-                <el-tab-pane label="Categories" name="categories" v-if="chatGroups != null" />
+                <el-tab-pane v-if="showRecentTab" label="最近" name="recent" />
+                <el-tab-pane label="好友" name="friends" />
+                <el-tab-pane label="群聊" name="groups" />
+                <el-tab-pane label="分组" name="categories" v-if="chatGroups != null" />
             </el-tabs>
             <VirtualList
                 ref="list"
@@ -28,6 +39,8 @@
                         :expanded="item.expanded"
                         :contact="item.category ? categoryContact : friendContact"
                         :viewport="viewport"
+                        :selectable="selectable"
+                        :selectedIds="selectedIds"
                         @toggle="toggleGroup(item.index)"
                         @click="(id, name) => $emit('click', id, name)"
                         @dblclick="(id, name) => $emit('dblclick', id, name)"
@@ -39,6 +52,8 @@
                         :name="item.name"
                         :group-context="item.groupContext"
                         :removeEmotes="item.removeEmotes"
+                        :selectable="selectable"
+                        :checked="selectedIdSet.has(item.id)"
                         @click="$emit('click', item.id, item.chatName)"
                         @dblclick="$emit('dblclick', item.id, item.chatName)"
                     />
@@ -53,17 +68,38 @@ import { ipcRenderer } from 'electron'
 import ContactEntry from './ContactEntry.vue'
 import VirtualList from './VirtualList.vue'
 import VirtualContactGroup from './VirtualContactGroup.vue'
-import PinyinMatch from 'pinyin-match'
+// 使用相对路径，兼容 VirtualList.electron.test.cjs 的模块加载器
+import { buildRoomActivityMap, compareContactsByActivity, matchesContactQuery } from '../utils/forwardTarget'
 
 export default {
     components: { ContactEntry, VirtualList, VirtualContactGroup },
     props: {
         removeGroupNameEmotes: Boolean,
         chatGroups: Array,
+        rooms: {
+            type: Array,
+            default: () => [],
+        },
+        selectable: {
+            type: Boolean,
+            default: false,
+        },
+        selectedIds: {
+            type: Array,
+            default: () => [],
+        },
+        embedded: {
+            type: Boolean,
+            default: false,
+        },
+        showRecentTab: {
+            type: Boolean,
+            default: false,
+        },
     },
     data() {
         return {
-            activeName: 'friends',
+            activeName: this.showRecentTab ? 'recent' : 'friends',
             groupsAll: [],
             /**
              * @type GroupOfFriend[]
@@ -81,15 +117,69 @@ export default {
                 return this.searchContextEdit
             },
             set(val) {
-                this.searchContextEdit = val.toUpperCase()
+                this.searchContextEdit = val
             },
         },
-        filteredFriendGroups() {
+        selectedIdSet() {
+            return new Set(this.selectedIds)
+        },
+        roomActivityMap() {
+            return buildRoomActivityMap(this.rooms)
+        },
+        sortedFriendGroups() {
+            const activityMap = this.roomActivityMap
             return this.friendsAll.map((group, index) => ({
                 ...group,
                 index,
+                friends: [...group.friends].sort((a, b) =>
+                    compareContactsByActivity(
+                        { id: a.uin, label: a.remark || a.nick || '' },
+                        { id: b.uin, label: b.remark || b.nick || '' },
+                        activityMap,
+                    ),
+                ),
+            }))
+        },
+        sortedFriendsFallback() {
+            const activityMap = this.roomActivityMap
+            return [...this.friendsFallback].sort((a, b) =>
+                compareContactsByActivity(
+                    { id: a.uin, label: a.remark || a.nick || '' },
+                    { id: b.uin, label: b.remark || b.nick || '' },
+                    activityMap,
+                ),
+            )
+        },
+        sortedGroups() {
+            const activityMap = this.roomActivityMap
+            return [...this.groupsAll].sort((a, b) =>
+                compareContactsByActivity(
+                    { id: -a.group_id, label: a.group_remark || a.group_name || '' },
+                    { id: -b.group_id, label: b.group_remark || b.group_name || '' },
+                    activityMap,
+                ),
+            )
+        },
+        recentRooms() {
+            if (!this.showRecentTab) return []
+            const activityMap = this.roomActivityMap
+            return [...this.rooms]
+                .sort((a, b) =>
+                    compareContactsByActivity(
+                        { id: a.roomId, label: a.roomName || '' },
+                        { id: b.roomId, label: b.roomName || '' },
+                        activityMap,
+                    ),
+                )
+                .filter((room) => matchesContactQuery(this.searchContext, [room.roomName, room.roomId]))
+        },
+        filteredFriendGroups() {
+            return this.sortedFriendGroups.map((group) => ({
+                ...group,
                 friends: this.searchContext
-                    ? group.friends.filter((friend) => friend.sc.includes(this.searchContext))
+                    ? group.friends.filter((friend) =>
+                          matchesContactQuery(this.searchContext, [friend.sc, friend.remark, friend.nick, friend.uin]),
+                      )
                     : group.friends,
             }))
         },
@@ -100,11 +190,51 @@ export default {
             }
             for (const friend of this.friendsFallback) info.set(friend.uin, friend)
             for (const group of this.groupsAll) info.set(-group.group_id, group)
+            for (const room of this.rooms) {
+                if (room && !info.has(room.roomId)) {
+                    info.set(room.roomId, { name: room.roomName, remark: room.roomName })
+                }
+            }
             return info
+        },
+        filteredCategories() {
+            const activityMap = this.roomActivityMap
+            return (this.chatGroups || []).map((group, index) => {
+                const members = group.rooms
+                    .filter((id) => id !== -1)
+                    .sort((a, b) =>
+                        compareContactsByActivity(
+                            { id: a, label: this.getRemark(a) },
+                            { id: b, label: this.getRemark(b) },
+                            activityMap,
+                        ),
+                    )
+                const filtered = this.searchContext
+                    ? members.filter((id) =>
+                          matchesContactQuery(this.searchContext, [this.getRemark(id), this.getName(id), Math.abs(id)]),
+                      )
+                    : members
+                return {
+                    index,
+                    name: group.name,
+                    members: filtered,
+                }
+            })
         },
         contactRows() {
             const rows = []
-            if (this.activeName === 'friends') {
+            if (this.activeName === 'recent') {
+                for (const room of this.recentRooms) {
+                    rows.push({
+                        key: `recent:${room.roomId}`,
+                        id: room.roomId,
+                        name: room.roomName,
+                        remark: room.roomName,
+                        chatName: room.roomName,
+                        removeEmotes: room.roomId < 0 && this.removeGroupNameEmotes,
+                    })
+                }
+            } else if (this.activeName === 'friends') {
                 for (const group of this.filteredFriendGroups) {
                     if (!group.friends.length) continue
                     const expanded = this.activeFriendGroup.includes(group.index)
@@ -116,15 +246,20 @@ export default {
                         members: group.friends,
                     })
                 }
-                for (const friend of this.friendsFallback) {
-                    if (friend.sc.includes(this.searchContext)) rows.push(this.friendRow(friend, 'fallback'))
+                for (const friend of this.sortedFriendsFallback) {
+                    if (matchesContactQuery(this.searchContext, [friend.sc, friend.remark, friend.nick, friend.uin])) {
+                        rows.push(this.friendRow(friend, 'fallback'))
+                    }
                 }
             } else if (this.activeName === 'groups') {
-                for (const group of this.groupsAll) {
+                for (const group of this.sortedGroups) {
                     if (
-                        this.searchContext &&
-                        !group.sc.includes(this.searchContext) &&
-                        !PinyinMatch.match(group.sc, this.searchContext)
+                        !matchesContactQuery(this.searchContext, [
+                            group.sc,
+                            group.group_remark,
+                            group.group_name,
+                            group.group_id,
+                        ])
                     )
                         continue
                     rows.push({
@@ -138,15 +273,16 @@ export default {
                     })
                 }
             } else {
-                for (const [index, group] of (this.chatGroups || []).entries()) {
-                    const expanded = this.activeChatGroups.includes(index)
+                for (const group of this.filteredCategories) {
+                    if (this.searchContext && !group.members.length) continue
+                    const expanded = this.activeChatGroups.includes(group.index)
                     rows.push({
-                        key: `category:${index}`,
-                        index,
+                        key: `category:${group.index}`,
+                        index: group.index,
                         title: group.name,
                         expanded,
                         category: true,
-                        members: group.rooms.filter((id) => id !== -1),
+                        members: group.members,
                     })
                 }
             }
@@ -154,11 +290,27 @@ export default {
         },
     },
     watch: {
+        showRecentTab(enabled) {
+            if (!enabled && this.activeName === 'recent') {
+                this.activeName = 'friends'
+            } else if (enabled && this.activeName === 'friends' && !this.searchContext) {
+                this.activeName = 'recent'
+            }
+        },
         searchContext() {
-            const matches = this.filteredFriendGroups
+            const friendMatches = this.filteredFriendGroups
                 .filter((group) => group.friends.length)
                 .map((group) => group.index)
-            this.activeFriendGroup = matches.length > 3 ? [] : [...new Set([...this.activeFriendGroup, ...matches])]
+            this.activeFriendGroup =
+                friendMatches.length > 3 ? [] : [...new Set([...this.activeFriendGroup, ...friendMatches])]
+            if (this.activeName === 'categories') {
+                const categoryMatches = this.filteredCategories
+                    .filter((group) => group.members.length)
+                    .map((group) => group.index)
+                if (categoryMatches.length <= 3) {
+                    this.activeChatGroups = [...new Set([...this.activeChatGroups, ...categoryMatches])]
+                }
+            }
         },
     },
     created() {
@@ -235,6 +387,12 @@ export default {
     height: 75vh;
     display: flex;
     flex-direction: column;
+}
+
+.contacts-root.is-embedded {
+    height: 100%;
+    flex: 1;
+    min-height: 0;
 }
 
 .contacts-head-container {

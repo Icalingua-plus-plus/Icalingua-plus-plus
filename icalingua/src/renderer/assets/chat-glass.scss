@@ -800,6 +800,7 @@
     }
     .panel.sticker-bottom-container,
     .sticker-panel-popup,
+    .forward-panel-popup,
     &.chat-window-root :is(.panel-right, .panel-bottom) {
         @include liquid-bar(22px);
         border: 0;
@@ -808,9 +809,79 @@
         width: auto;
     }
     .sticker-panel-popup,
+    .forward-panel-popup,
     &.chat-window-root .panel-right {
         margin: var(--glass-gap) var(--glass-gap) var(--glass-gap) 0;
         height: calc(100% - 2 * var(--glass-gap));
+    }
+    .forward-panel-popup.is-single {
+        margin-left: var(--glass-gap);
+    }
+    .forward-panel {
+        --panel-background: transparent;
+        --panel-header-bg: transparent;
+        --panel-color-name: var(--glass-text);
+        --panel-color-desc: var(--glass-muted);
+        --panel-color-icon: var(--glass-muted);
+        --panel-item-bg: var(--glass-selected);
+        --panel-item-bg-hover: color-mix(in srgb, var(--glass-hover) 55%, transparent);
+        --chat-border-style: 1px solid var(--glass-line);
+        background: transparent;
+        border-left: 0;
+
+        .forward-panel-head,
+        .forward-panel-footer {
+            background: transparent;
+        }
+        .el-input__inner {
+            border: 0;
+            border-radius: 22px;
+            background: var(--glass-field);
+            color: var(--glass-text);
+            box-shadow:
+                inset 0 1px 3px rgb(10 29 45 / 12%),
+                0 1px 0 #ffffff4d;
+            &:focus {
+                box-shadow: inset 0 0 0 2px var(--glass-accent);
+            }
+        }
+        .el-tabs__item {
+            color: var(--glass-muted);
+            &.is-active,
+            &:hover {
+                color: var(--glass-accent);
+            }
+        }
+        .el-tabs__active-bar {
+            background-color: var(--glass-accent);
+        }
+        .el-tabs__nav-wrap::after {
+            background-color: var(--glass-line);
+        }
+        .contact-entry-root {
+            margin: 0 7px;
+            padding: 0 9px;
+            border-radius: 14px;
+            .contact-entry-entry {
+                border-bottom: none;
+            }
+            &:not(.is-checked):hover {
+                background: color-mix(in srgb, var(--glass-hover) 55%, transparent);
+            }
+            &.is-checked {
+                background: var(--glass-selected);
+                box-shadow: inset 0 0 0 1px #ffffff38;
+            }
+        }
+        .contact-group-header {
+            background: transparent;
+            color: var(--glass-text);
+            border-bottom-color: var(--glass-line);
+        }
+        .el-button--primary:not(.is-plain) {
+            background: var(--popup-action, #006a99);
+            border-color: transparent;
+        }
     }
     .chat-stickers {
         --panel-background: transparent;
@@ -963,6 +1034,7 @@
         .vac-room-header,
         .sticker-bottom-container,
         .sticker-panel-popup,
+        .forward-panel-popup,
         &.chat-window-root :is(.panel-right, .panel-bottom),
         .vac-box-footer::before,
         .conversation-pane,

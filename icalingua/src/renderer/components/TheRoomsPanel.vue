@@ -13,7 +13,15 @@
                 :content="`${account}`"
                 v-if="disableChatGroups && !(compactRoomSearch && roomSearchExpanded)"
             >
-                <a slot="reference" @click="$emit('chroom', account)" style="cursor: pointer">
+                <a
+                    slot="reference"
+                    @click="
+                        selectionMode
+                            ? $emit('toggle-target', { id: account, name: username })
+                            : $emit('chroom', account)
+                    "
+                    style="cursor: pointer"
+                >
                     <el-avatar :src="getAvatarUrl(account)" />
                 </a>
             </el-popover>
@@ -39,7 +47,7 @@
                 @keydown.enter.space.prevent="expandRoomSearch"
             ></span>
             <span
-                v-show="!(compactRoomSearch && roomSearchExpanded)"
+                v-show="!selectionMode && !(compactRoomSearch && roomSearchExpanded)"
                 class="more icon-button persistent-head-action global-message-search-icon"
                 title="搜索全部聊天记录"
                 aria-label="搜索全部聊天记录"
@@ -51,13 +59,13 @@
                 <i class="el-icon-search search-mark" aria-hidden="true"></i>
             </span>
             <span
-                v-show="!(compactRoomSearch && roomSearchExpanded)"
+                v-show="!selectionMode && !(compactRoomSearch && roomSearchExpanded)"
                 class="more el-icon-user icon-button persistent-head-action"
                 @click="$emit('show-contacts')"
                 title="联系人"
             ></span>
             <span
-                v-show="!(compactRoomSearch && roomSearchExpanded)"
+                v-show="!selectionMode && !(compactRoomSearch && roomSearchExpanded)"
                 class="more el-icon-delete icon-button persistent-head-action"
                 @click="clearRooms"
                 title="清理会话"
@@ -81,14 +89,13 @@
                             :key="room.roomId"
                             :room="room"
                             :selected="room.roomId === selected.roomId"
+                            :selectable="selectionMode"
+                            :checked="selectedTargetIdSet.has(room.roomId)"
                             :priority="priority"
                             :notificationMode="notificationMode"
                             :removeEmotes="room.roomId < 0 && removeGroupNameEmotes"
                             :usePanguJs="usePanguJs"
-                            @click="
-                                input = ''
-                                $emit('chroom', room)
-                            "
+                            @click="onRoomClick(room)"
                             @dblclick="openInNewWindow(room)"
                             @contextmenu="roomMenu(room, $event)"
                         />
@@ -126,6 +133,9 @@ export default {
     computed: {
         totalHeight() {
             return this.sortedRooms.length * this.itemHeight
+        },
+        selectedTargetIdSet() {
+            return new Set(this.selectedTargetIds)
         },
         visibleRooms() {
             const h = this.containerHeight || window.innerHeight
@@ -190,6 +200,14 @@ export default {
         roomPanelAvatarOnly: Boolean,
         removeGroupNameEmotes: Boolean,
         usePanguJs: Boolean,
+        selectionMode: {
+            type: Boolean,
+            default: false,
+        },
+        selectedTargetIds: {
+            type: Array,
+            default: () => [],
+        },
     },
     data() {
         return {
@@ -216,13 +234,15 @@ export default {
             const headStyle = window.getComputedStyle(head)
             const horizontalPadding =
                 (Number.parseFloat(headStyle.paddingLeft) || 0) + (Number.parseFloat(headStyle.paddingRight) || 0)
-            const measuredActionsWidth = Array.from(head.querySelectorAll('.persistent-head-action')).reduce(
-                (width, action) => width + action.getBoundingClientRect().width,
-                0,
-            )
+            const measuredActionsWidth = this.selectionMode
+                ? 0
+                : Array.from(head.querySelectorAll('.persistent-head-action')).reduce(
+                      (width, action) => width + action.getBoundingClientRect().width,
+                      0,
+                  )
             if (measuredActionsWidth > 0) this._persistentActionsWidth = measuredActionsWidth
 
-            const actionsWidth = this._persistentActionsWidth || 48
+            const actionsWidth = this.selectionMode ? 0 : this._persistentActionsWidth || 48
             const avatarWidth = this.disableChatGroups ? 40 : 0
             const availableInputWidth = head.clientWidth - horizontalPadding - avatarWidth - actionsWidth - 10
             const shouldCompact = availableInputWidth < 96
@@ -287,10 +307,20 @@ export default {
             thumb.style.transform = `translateY(${this.scrollbarPadding + ratio * maxOffset}px)`
         },
         roomMenu(room, e) {
+            if (this.selectionMode) return
             ipc.popupRoomMenu(room.roomId, e)
         },
         openInNewWindow(room) {
+            if (this.selectionMode) return
             ipc.openRoomInNewWindow(room.roomId)
+        },
+        onRoomClick(room) {
+            if (this.selectionMode) {
+                this.$emit('toggle-target', { id: room.roomId, name: room.roomName })
+                return
+            }
+            this.input = ''
+            this.$emit('chroom', room)
         },
         openGlobalMessageSearch() {
             ipc.openGlobalMessageSearch()
@@ -378,6 +408,9 @@ export default {
             this.$nextTick(() => this.updateHeaderLayout())
         },
         disableChatGroups() {
+            this.$nextTick(() => this.updateHeaderLayout())
+        },
+        selectionMode() {
             this.$nextTick(() => this.updateHeaderLayout())
         },
     },

@@ -30,6 +30,8 @@
                                 :id="item.id"
                                 :name="item.name"
                                 :remark="item.remark"
+                                :selectable="selectable"
+                                :checked="selectedIdSet.has(item.id)"
                                 @click="$emit('click', item.id, item.chatName)"
                                 @dblclick="$emit('dblclick', item.id, item.chatName)"
                             />
@@ -53,11 +55,16 @@ export default {
         expanded: { type: Boolean, required: true },
         contact: { type: Function, required: true },
         viewport: { type: Object, required: true },
+        selectable: { type: Boolean, default: false },
+        selectedIds: { type: Array, default: () => [] },
     },
     data() {
         return { bodyVisible: this.expanded, rowHeight: 71 }
     },
     computed: {
+        selectedIdSet() {
+            return new Set(this.selectedIds)
+        },
         range() {
             if (!this.bodyVisible || this.viewport.height <= 0) return { start: 0, end: 0 }
             const top = this.viewport.scrollTop - this.viewport.offset - 49

@@ -1015,6 +1015,9 @@ export default {
         files() {
             this.updateMessageEmptyState()
         },
+        msgsToForward(list) {
+            this.$emit('forward-selection-change', Array.isArray(list) ? list.length : 0)
+        },
     },
     async mounted() {
         this.restoreMessageDraft()
@@ -1151,8 +1154,12 @@ export default {
         this.lifecycleScope.onIpc('forwardSingleMessage', (_, _id) => {
             const message = this.findMessageById(_id)
             if (!message) return
-            this.showForwardPanel = true
-            this.addmsgToForward(message)
+            if (!this.showForwardPanel) {
+                this.msgsToForward = [message]
+                this.showForwardPanel = true
+            } else {
+                this.addmsgToForward(message)
+            }
         })
     },
     beforeDestroy() {
@@ -1670,7 +1677,7 @@ export default {
             Object.values(this.audioSessions).forEach((session) => this.disposeAudioSession(session))
             this.audioSessions = {}
         },
-        sendForward(target, name, multi = true, anonymous = false) {
+        sendForward(targetsOrId, nameOrMulti, multiArg = true, anonymousArg = false) {
             const isJSON = (str) => {
                 try {
                     if (typeof JSON.parse(str) == 'object') return true
@@ -1679,8 +1686,22 @@ export default {
             }
             if (this.msgsToForward.length <= 0) {
                 console.log('No Message Selected.')
-                return
+                return 0
             }
+            let targetList
+            let multi
+            let anonymous
+            if (Array.isArray(targetsOrId)) {
+                targetList = targetsOrId.filter((item) => item && typeof item.id === 'number')
+                multi = typeof nameOrMulti === 'boolean' ? nameOrMulti : true
+                anonymous = Boolean(multiArg)
+            } else {
+                targetList = [{ id: targetsOrId, name: nameOrMulti }]
+                multi = multiArg
+                anonymous = anonymousArg
+            }
+            if (!targetList.length) return 0
+
             const ForwardMessages = []
             const forwardedMessageIds = new Set()
             for (const message of this.msgsToForward || []) {
@@ -1689,7 +1710,6 @@ export default {
                 forwardedMessageIds.add(key)
                 ForwardMessages.push(message)
             }
-            const dm = target > 0
             const messagesToSend = []
             ForwardMessages.forEach((msg) => {
                 const singleMessage = {
@@ -1860,34 +1880,44 @@ export default {
                 }
             })
             const origin = parseInt(String(this.roomId))
-            this.$emit('start-chat', target, name)
+            for (const target of targetList) {
+                this.$emit('ensure-room', target.id, target.name)
+            }
 
             if (!multi) {
-                messagesToSend.forEach((msg, index) => {
-                    console.log(msg.message)
-                    this.lifecycleScope.timeout(
-                        () => {
+                let sendIndex = 0
+                for (const target of targetList) {
+                    for (const msg of messagesToSend) {
+                        const delay = ++sendIndex * 1000
+                        const content = JSON.stringify(msg.message)
+                        this.lifecycleScope.timeout(() => {
                             this.$emit('send-message', {
-                                roomId: target,
-                                content: JSON.stringify(msg.message),
+                                roomId: target.id,
+                                content,
                                 messageType: 'raw',
                             })
-                        },
-                        (index + 1) * 1000,
-                    )
-                })
-            } else {
-                if (origin < 0) {
-                    ipc.makeForward(messagesToSend, dm, -origin, target)
-                } else {
-                    ipc.makeForward(messagesToSend, dm, undefined, target)
+                        }, delay)
+                    }
                 }
+            } else {
+                targetList.forEach((target, index) => {
+                    const dm = target.id > 0
+                    const forwardOrigin = origin < 0 ? -origin : undefined
+                    const dispatch = () => ipc.makeForward(messagesToSend, dm, forwardOrigin, target.id)
+                    if (index === 0) {
+                        dispatch()
+                    } else {
+                        this.lifecycleScope.timeout(dispatch, index * 300)
+                    }
+                })
             }
             this.closeForwardPanel()
+            return targetList.length
         },
         closeForwardPanel() {
             this.showForwardPanel = false
             this.msgsToForward = []
+            this.$emit('forward-panel-closed')
             console.log('closeForwardPanel')
         },
         dissolveMessages(messageIds, onStarted) {

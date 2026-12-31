@@ -11,7 +11,16 @@
                 <el-aside width="65px" class="chat-groups-container" v-if="!disableChatGroups">
                     <div class="head">
                         <el-popover placement="right-end" :title="username" trigger="hover" :content="`${account}`">
-                            <a slot="reference" @click="chroom(account)" style="cursor: pointer">
+                            <a
+                                slot="reference"
+                                @click="
+                                    forwardShown
+                                        ? toggleForwardTarget({ id: account, name: username })
+                                        : chroom(account)
+                                "
+                                style="cursor: pointer"
+                                :class="{ 'self-forward-selected': forwardShown && forwardTargetIds.includes(account) }"
+                            >
                                 <el-avatar :src="getAvatarUrl(account)" />
                             </a>
                         </el-popover>
@@ -121,7 +130,10 @@
                         :roomPanelAvatarOnly="roomPanelAvatarOnly"
                         :removeGroupNameEmotes="removeGroupNameEmotes"
                         :usePanguJs="usePanguJsRecv"
+                        :selectionMode="forwardShown"
+                        :selectedTargetIds="forwardTargetIds"
                         @chroom="chroom"
+                        @toggle-target="toggleForwardTarget"
                         @show-contacts="contactsShown = true"
                         @update-sorted-rooms="(sortedRooms) => (this.sortedRooms = sortedRooms)"
                     />
@@ -130,7 +142,10 @@
             </div>
             <div
                 class="chat-area"
-                v-show="!useSinglePanel || !showSinglePanel || (showSinglePanel && showPanel === 'chat')"
+                v-show="
+                    (!useSinglePanel || !showSinglePanel || (showSinglePanel && showPanel === 'chat')) &&
+                    !(useSinglePanel && showSinglePanel && forwardShown)
+                "
             >
                 <div style="flex: 1; min-width: 0; min-height: 0; position: relative" class="vac-card-window">
                     <div class="pace-activity" v-show="loading" />
@@ -193,6 +208,9 @@
                             ;((groupmemberShown = true), (groupmemberPanelGin = -selectedRoom.roomId))
                         "
                         @choose-forward-target="chooseForwardTarget"
+                        @forward-panel-closed="onForwardPanelClosed"
+                        @forward-selection-change="forwardSelectedMessageCount = $event"
+                        @ensure-room="ensureRoom"
                         @start-chat="startChat"
                         @back-contact="closeRoom"
                         @open-choose-file-type="openChooseFileType"
@@ -239,18 +257,18 @@
                 <template v-if="stickerPanelBottom">
                     <div
                         class="sticker-bottom-resizer"
-                        v-show="panel && selectedRoomId"
+                        v-show="panel && selectedRoomId && !forwardShown"
                         @mousedown="startStickerHeightResize"
                     ></div>
                     <transition name="vac-stickers-panel-bottom">
                         <div
-                            v-show="panel && selectedRoomId"
+                            v-show="panel && selectedRoomId && !forwardShown"
                             v-glass-lens="22"
                             class="panel sticker-bottom-container"
                             :style="{ height: stickerPanelHeight + 'px' }"
                         >
                             <Stickers
-                                :open="panel === 'stickers'"
+                                :open="panel === 'stickers' && !forwardShown"
                                 :bottomMode="true"
                                 @send="sendSticker"
                                 @close="panel = ''"
@@ -270,16 +288,16 @@
             </div>
             <!-- 侧边模式（默认）：分隔条 + 右侧表情面板 -->
             <template v-if="!stickerPanelBottom">
-                <MultipaneResizer class="resize-next" v-show="panel && selectedRoomId" />
+                <MultipaneResizer class="resize-next" v-show="panel && selectedRoomId && !forwardShown" />
                 <transition name="vac-stickers-panel-side">
                     <div
                         :style="{ minWidth: '300px', width: '320px', maxWidth: '500px' }"
-                        v-show="panel && selectedRoomId"
+                        v-show="panel && selectedRoomId && !forwardShown"
                         v-glass-lens="22"
                         class="panel panel-right sticker-panel-popup"
                     >
                         <Stickers
-                            :open="panel === 'stickers'"
+                            :open="panel === 'stickers' && !forwardShown"
                             @send="sendSticker"
                             @close="panel = ''"
                             @selectEmoji="
@@ -295,6 +313,40 @@
                     </div>
                 </transition>
             </template>
+            <!-- 右侧转发目标选择面板：独立于表情面板位置，始终展示在右侧 -->
+            <MultipaneResizer
+                class="resize-next"
+                v-show="forwardShown && selectedRoomId && !(useSinglePanel && showSinglePanel)"
+            />
+            <transition name="vac-stickers-panel-side">
+                <div
+                    v-if="forwardShown && selectedRoomId"
+                    :style="
+                        useSinglePanel && showSinglePanel
+                            ? { width: '100%', flex: '1 1 auto' }
+                            : { minWidth: '300px', width: '340px', maxWidth: '520px' }
+                    "
+                    v-glass-lens="22"
+                    class="panel panel-right forward-panel-popup"
+                    :class="{ 'is-single': useSinglePanel && showSinglePanel }"
+                >
+                    <TheForwardPanel
+                        :rooms="rooms"
+                        :chatGroups="chatGroups"
+                        :removeGroupNameEmotes="removeGroupNameEmotes"
+                        :selectedTargets="forwardTargets"
+                        :selectedMessageCount="forwardSelectedMessageCount"
+                        :forwardMulti.sync="forwardMulti"
+                        :forwardAnonymous.sync="forwardAnonymous"
+                        :showRecentTab="useSinglePanel && showSinglePanel"
+                        @toggle-target="toggleForwardTarget"
+                        @remove-target="removeForwardTarget"
+                        @clear-targets="clearForwardTargets"
+                        @cancel="closeForwardTargetPicker(false)"
+                        @confirm="confirmForward"
+                    />
+                </div>
+            </transition>
         </Multipane>
         <el-dialog
             title="You are offline"
@@ -310,14 +362,7 @@
             </span>
         </el-dialog>
         <el-dialog title="联系人" :visible.sync="contactsShown" top="5vh" class="dialog">
-            <TheContactsPanel @dblclick="startChat" :removeGroupNameEmotes="removeGroupNameEmotes" />
-        </el-dialog>
-        <el-dialog :title="forwardTitle" :visible.sync="forwardShown" top="5vh" class="dialog">
-            <TheContactsPanel
-                @click="sendForward"
-                :removeGroupNameEmotes="removeGroupNameEmotes"
-                :chatGroups="chatGroups"
-            />
+            <TheContactsPanel @dblclick="startChat" :rooms="rooms" :removeGroupNameEmotes="removeGroupNameEmotes" />
         </el-dialog>
         <el-dialog title="群成员" :visible.sync="groupmemberShown" top="5vh" class="dialog">
             <TheGroupMemberPanel
@@ -385,6 +430,7 @@ import SideBarIcon from '../components/SideBarIcon.vue'
 import GroupChatIcon from '../components/GroupChatIcon.vue'
 import TheRoomsPanel from '../components/TheRoomsPanel.vue'
 import TheContactsPanel from '../components/TheContactsPanel.vue'
+import TheForwardPanel from '../components/TheForwardPanel.vue'
 import TheGroupMemberPanel from '../components/TheGroupMemberPanel.vue'
 import ProgressBar from '../components/ProgressBar.vue'
 import ChatGroupEditor from '../components/ChatGroupEditor.vue'
@@ -398,6 +444,7 @@ import { buildChooseFileTypeTitle, buildSendMessagePayloads } from '../utils/pro
 import { createRendererLifecycleScope } from '../utils/rendererLifecycleScope'
 import { shouldCountChatGroupUnread } from '../utils/chatGroupUnread'
 import { isRoomBlocked, isRoomInGroupAssistant, isRoomMuted } from '../../utils/notificationMode'
+import { removeForwardTarget, toggleForwardTarget } from '../utils/forwardTarget'
 import { messageIdsEquivalent } from '@icalingua/storage-providers/MessageId'
 import { createRoomUpdateBatch, mergeRoomUpdatesByUtime } from '../utils/roomUpdateBatch'
 import {
@@ -423,6 +470,7 @@ export default {
         GroupChatIcon,
         TheRoomsPanel,
         TheContactsPanel,
+        TheForwardPanel,
         TheGroupMemberPanel,
         Multipane,
         MultipaneResizer,
@@ -470,6 +518,8 @@ export default {
             forwardShown: false,
             forwardMulti: false,
             forwardAnonymous: false,
+            forwardTargets: [],
+            forwardSelectedMessageCount: 0,
             lastUnreadCount: 0,
             unreadDividerCount: 0,
             unreadDividerTargetId: null,
@@ -560,10 +610,12 @@ export default {
             e.stopPropagation()
         })
         this.lifecycleScope.onEvent(document, 'click', (e) => {
-            const stickers_panel = document.getElementsByClassName('panel panel-right')
+            if (this.panel !== 'stickers' || this.forwardShown) return
+            const stickers_panel = document.getElementsByClassName('sticker-panel-popup')
             const vac_room_footer = document.getElementsByClassName('vac-room-footer')
             if (
                 stickers_panel.length > 0 &&
+                vac_room_footer.length > 0 &&
                 !stickers_panel[0].contains(e.target) &&
                 !vac_room_footer[0].contains(e.target) &&
                 getComputedStyle(stickers_panel[0]).right === '15px'
@@ -596,6 +648,7 @@ export default {
                 if (this.$refs.room.messageReply || this.$refs.room.editAndResend || this.$refs.room.message)
                     this.$refs.room.resetMessage()
                 else if (this.$refs.room.files && this.$refs.room.files.length) this.$refs.room.resetMediaFile()
+                else if (this.forwardShown) this.closeForwardTargetPicker(false)
                 else if (this.$refs.room.showForwardPanel) this.$refs.room.closeForwardPanel()
                 else {
                     this.closeRoom()
@@ -1479,16 +1532,18 @@ Chromium ${process.versions.chrome}`
             this.reconnecting = true
             ipc.reLogin()
         },
-        startChat(id, name) {
+        ensureRoom(id, name) {
             let room = this.rooms.find((e) => e.roomId === id)
-            const avatar = getAvatarUrl(id)
-
             if (room === undefined) {
-                // create room
+                const avatar = getAvatarUrl(id)
                 room = createRoom(id, name, avatar)
                 this.rooms = [room, ...this.rooms]
                 ipc.addRoom(room)
             }
+            return room
+        },
+        startChat(id, name) {
+            const room = this.ensureRoom(id, name)
             this.chroom(room)
             this.contactsShown = false
             this.groupmemberShown = false
@@ -1519,6 +1574,7 @@ Chromium ${process.versions.chrome}`
                 ipc.updateRoom(this.selectedRoom.roomId, { at: false, atMessageId: null })
             }
             if (this.selectedRoom.roomId === room.roomId) return
+            if (this.forwardShown) this.closeForwardTargetPicker(true)
             this.unreadDividerCount = Math.max(Number(room.unreadCount) || 0, 0)
             this.unreadDividerSessionGeneration++
             this.unreadDividerTargetId = null
@@ -1665,6 +1721,7 @@ Chromium ${process.versions.chrome}`
             ipc.stopFetchMessage()
         },
         closeRoom() {
+            if (this.forwardShown) this.closeForwardTargetPicker(true)
             this.messageLoadGeneration++
             this.selectedRoomId = 0
             this.cancelPendingIncomingMessages()
@@ -1726,15 +1783,44 @@ Chromium ${process.versions.chrome}`
             removeMoveListener = this.lifecycleScope.onEvent(window, 'mousemove', onMove)
             removeUpListener = this.lifecycleScope.onEvent(window, 'mouseup', onUp)
         },
-        sendForward(id, name) {
-            this.$refs.room.sendForward(id, name, this.forwardMulti, this.forwardAnonymous)
+        toggleForwardTarget(target) {
+            this.forwardTargets = toggleForwardTarget(this.forwardTargets, target)
+        },
+        removeForwardTarget(id) {
+            this.forwardTargets = removeForwardTarget(this.forwardTargets, id)
+        },
+        clearForwardTargets() {
+            this.forwardTargets = []
+        },
+        closeForwardTargetPicker(closeMessageSelection = false) {
             this.forwardShown = false
+            this.forwardTargets = []
+            if (closeMessageSelection && this.$refs.room?.showForwardPanel) {
+                this.$refs.room.closeForwardPanel()
+            }
+        },
+        onForwardPanelClosed() {
+            this.forwardShown = false
+            this.forwardTargets = []
+            this.forwardSelectedMessageCount = 0
+        },
+        confirmForward() {
+            if (!this.forwardTargets.length || !this.$refs.room) return
+            const targetCount = this.forwardTargets.length
+            const targets = this.forwardTargets.slice()
+            const sentCount = this.$refs.room.sendForward(targets, this.forwardMulti, this.forwardAnonymous)
+            this.forwardShown = false
+            this.forwardTargets = []
+            if (sentCount > 0) {
+                this.$message.success(targetCount === 1 ? '已发送转发消息' : `已向 ${targetCount} 个会话发送转发消息`)
+            }
         },
         chooseForwardTarget(multi = true, anonymous = false) {
-            this.forwardShown = true
+            this.panel = ''
             this.forwardMulti = multi
             this.forwardAnonymous = anonymous
-            console.log('forwardMulti', multi, 'forwardAnonymous', anonymous)
+            this.forwardSelectedMessageCount = this.$refs.room?.msgsToForward?.length || 0
+            this.forwardShown = true
         },
         onChatGroupsSaved(newGroups) {
             this.chatGroups = newGroups
@@ -2038,8 +2124,8 @@ Chromium ${process.versions.chrome}`
         selectedRoom() {
             return this.rooms.find((e) => e.roomId === this.selectedRoomId) || { roomId: 0 }
         },
-        forwardTitle() {
-            return (this.forwardAnonymous ? '隐藏发送者后' : '') + (this.forwardMulti ? '合并' : '逐条') + '转发到...'
+        forwardTargetIds() {
+            return this.forwardTargets.map((item) => item.id)
         },
         visibleRooms() {
             switch (this.selectedChatGroup) {
@@ -2274,7 +2360,7 @@ main div {
         display: none;
     }
 
-    .panel-right {
+    .sticker-panel-popup {
         position: absolute;
         height: 60vh;
         bottom: 70px;
@@ -2283,6 +2369,20 @@ main div {
         padding: 2px;
         border: var(--chat-border-style);
     }
+
+    .forward-panel-popup:not(.is-single) {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 320px !important;
+        max-width: calc(100% - 80px) !important;
+        z-index: 20;
+    }
+}
+
+.self-forward-selected .el-avatar {
+    box-shadow: 0 0 0 2px var(--glass-accent, var(--chat-icon-color-file, #1976d2));
 }
 
 ::v-deep .el-input__inner {

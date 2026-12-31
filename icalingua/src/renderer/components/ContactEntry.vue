@@ -1,7 +1,16 @@
 <template>
-    <div @dblclick="$emit('dblclick')" @click.right="ctx" @click.left="$emit('click')">
-        <div class="contact-entry-root">
+    <div
+        @dblclick="$emit('dblclick')"
+        @click.right="ctx"
+        @click.left="$emit('click')"
+        :role="selectable ? 'checkbox' : undefined"
+        :aria-checked="selectable ? String(checked) : undefined"
+    >
+        <div class="contact-entry-root" :class="{ 'is-selectable': selectable, 'is-checked': selectable && checked }">
             <div class="contact-entry-entry">
+                <span v-if="selectable" class="contact-check" :class="{ checked }" aria-hidden="true">
+                    <i v-if="checked" class="el-icon-check"></i>
+                </span>
                 <div class="contact-entry-left">
                     <el-avatar size="large" :src="getAvatarUrl(id)" />
                 </div>
@@ -33,7 +42,23 @@ import removeGroupNameEmotes from '../../utils/removeGroupNameEmotes'
 
 export default {
     name: 'ContactEntry',
-    props: ['id', 'name', 'remark', 'groupContext', 'type', 'removeEmotes', 'role'],
+    props: {
+        id: [Number, String],
+        name: String,
+        remark: String,
+        groupContext: Object,
+        type: String,
+        removeEmotes: Boolean,
+        role: String,
+        selectable: {
+            type: Boolean,
+            default: false,
+        },
+        checked: {
+            type: Boolean,
+            default: false,
+        },
+    },
     computed: {
         displayId() {
             return Math.abs(this.id)
@@ -50,6 +75,7 @@ export default {
     },
     methods: {
         ctx(e) {
+            if (this.selectable) return
             if (this.type === 'groupmember') {
                 ipc.popupGroupMemberMenu(e, this.remark, this.name, this.displayId, this.groupContext)
             } else {
@@ -71,6 +97,43 @@ export default {
 
 .contact-entry-root:hover {
     background-color: var(--panel-item-bg-hover);
+}
+
+.contact-entry-root.is-selectable {
+    cursor: pointer;
+}
+
+.contact-entry-root.is-checked {
+    background-color: var(--panel-item-bg);
+}
+
+.contact-check {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    margin-right: 10px;
+    border-radius: 50%;
+    border: 1.5px solid var(--panel-color-icon, #909399);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    font-size: 11px;
+    color: #fff;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
+}
+
+.contact-check.checked {
+    background-color: var(--glass-accent, var(--chat-icon-color-file, #1976d2));
+    border-color: var(--glass-accent, var(--chat-icon-color-file, #1976d2));
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .contact-check {
+        transition: none;
+    }
 }
 
 div.contact-entry-entry {
