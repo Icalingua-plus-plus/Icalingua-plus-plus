@@ -7,6 +7,15 @@ type MiraiTg = {
     version?: 2
 }
 
-type MessageMirai = { eqq?: MiraiTg }
+export type HikariaMiraiPayload = {
+    v?: number
+    markdown?: string
+}
+
+type MessageMirai = {
+    eqq?: MiraiTg
+    hikaria?: HikariaMiraiPayload
+    hikari?: HikariaMiraiPayload
+}
 
 export default MessageMirai

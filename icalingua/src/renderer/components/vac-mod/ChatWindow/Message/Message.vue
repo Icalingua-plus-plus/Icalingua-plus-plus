@@ -51,7 +51,7 @@
                 >
                     <img
                         :src="tgLogo"
-                        v-if="message.mirai && message.mirai.eqq.type === 'tg'"
+                        v-if="miraiEqq && miraiEqq.type === 'tg'"
                         style="
                             position: absolute;
                             right: -4px;
@@ -75,7 +75,7 @@
                             'vac-message-highlight': isMessageHover,
                             'vac-message-current': message.senderId === currentUserId,
                             'vac-message-deleted': message.deleted || message.hide,
-                            'vac-message-markdown': message.markdown,
+                            'vac-message-markdown': isMarkdownMessage,
                             'vac-message-clickable': showForwardPanel,
                             'vac-message-selected': selected,
                         }"
@@ -93,12 +93,10 @@
                             style="display: flex"
                         >
                             <span style="width: 100%">{{ message.username || message.senderId }}</span>
-                            <span v-if="message.markdown" class="vac-text-markdown-badge">Markdown</span>
+                            <span v-if="isMarkdownMessage" class="vac-text-markdown-badge">Markdown</span>
                             <span
                                 v-show="
-                                    message.role &&
-                                    message.role !== 'member' &&
-                                    !(message.mirai && message.mirai.eqq.type === 'tg')
+                                    message.role && message.role !== 'member' && !(miraiEqq && miraiEqq.type === 'tg')
                                 "
                                 class="glass-role"
                                 style="margin-left: 10px"
@@ -106,7 +104,7 @@
                                 {{ message.role }}
                             </span>
                             <span
-                                v-show="message.title && !(message.mirai && message.mirai.eqq.type === 'tg')"
+                                v-show="message.title && !(miraiEqq && miraiEqq.type === 'tg')"
                                 style="margin-left: 10px; min-width: fit-content"
                             >
                                 {{ message.title }}
@@ -150,7 +148,7 @@
                             @inline-command="$emit('inline-command', $event)"
                         />
 
-                        <template v-else-if="orderedMessageParts">
+                        <template v-else-if="orderedMessageParts && !hikariaMarkdown">
                             <div v-for="part in orderedMessageParts" :key="part.key" class="vac-ordered-message-part">
                                 <message-image
                                     v-if="part.type === 'image'"
@@ -284,8 +282,21 @@
                             :autoPlay="true"
                         />
 
-                        <format-message
+                        <message-markdown
                             v-if="
+                                ((!message.deleted && !message.hide) || message.reveal) &&
+                                !message.markdown &&
+                                hikariaMarkdown
+                            "
+                            :content="hikariaMarkdown"
+                            :hide-chat-image-by-default="hideChatImageByDefault"
+                            :local-image-viewer-by-default="localImageViewerByDefault"
+                            :show-forward-panel="showForwardPanel"
+                            @inline-command="$emit('inline-command', $event)"
+                        />
+
+                        <format-message
+                            v-else-if="
                                 ((!message.deleted && !message.hide) || message.reveal) &&
                                 !message.markdown &&
                                 !orderedMessageParts &&
@@ -387,6 +398,7 @@ import getAvatarUrl from '../../../../../utils/getAvatarUrl'
 import pangu from 'pangu'
 import { getOrderedMessageParts } from '../../utils/messageMediaOrder'
 import createPlusOneMessage from '../../../../../utils/createPlusOneMessage'
+import { getHikariaMarkdown, getMiraiEqq } from '../../../../../utils/miraiMessage'
 
 export default {
     name: 'Message',
@@ -449,6 +461,15 @@ export default {
     },
 
     computed: {
+        miraiEqq() {
+            return getMiraiEqq(this.message.mirai)
+        },
+        hikariaMarkdown() {
+            return getHikariaMarkdown(this.message.mirai)
+        },
+        isMarkdownMessage() {
+            return Boolean(this.message.markdown || this.hikariaMarkdown)
+        },
         isMessageHover() {
             return this.editedMessage._id === this.message._id || this.hoverMessageId === this.message._id
         },
@@ -486,11 +507,11 @@ export default {
             )
         },
         avatar() {
-            if (this.message.mirai && this.message.mirai.eqq.avatarMd5) {
-                return getImageUrlByMd5(this.message.mirai.eqq.avatarMd5)
+            if (this.miraiEqq && this.miraiEqq.avatarMd5) {
+                return getImageUrlByMd5(this.miraiEqq.avatarMd5)
             }
-            if (this.message.mirai && this.message.mirai.eqq.avatarUrl) {
-                return this.message.mirai.eqq.avatarUrl
+            if (this.miraiEqq && this.miraiEqq.avatarUrl) {
+                return this.miraiEqq.avatarUrl
             }
             if (
                 (this.$route.name === 'history-page' || this.$route.name === 'member-history-page') &&

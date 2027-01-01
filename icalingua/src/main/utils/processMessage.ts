@@ -13,6 +13,92 @@ import silkDecode, { silkDecodeBuffer } from './silkDecode'
 import logger from './winstonLogger'
 import sleep from '../../utils/sleep'
 import { encodeIcalinguaAt } from '../../utils/icalinguaAt'
+import zlib from 'zlib'
+import { HIKARIA_MIRAI_MAX_MARKDOWN_CHARS, HIKARIA_NAMESPACE_KEYS } from '../../utils/miraiMessage'
+
+const HIKARIA_MIRAI_MAX_JSON_BYTES = 24_576
+const HIKARIA_MIRAI_MAX_CHUNKS = 24
+const HIKARIA_MIRAI_MAX_DECOMPRESSED_BYTES = 32_768
+
+const isPlainObj = (value: unknown): value is Record<string, unknown> =>
+    Boolean(value && typeof value === 'object' && !Array.isArray(value))
+
+const extractHikariaNamespace = (decoded: unknown): Record<string, unknown> | null => {
+    if (!isPlainObj(decoded)) return null
+    for (const key of HIKARIA_NAMESPACE_KEYS) {
+        if (isPlainObj(decoded[key])) return decoded[key] as Record<string, unknown>
+    }
+    return null
+}
+
+const inflateHikariaMarkdown = (encoded: string): string | null => {
+    const trimmed = encoded.trim()
+    if (!trimmed || trimmed.length > HIKARIA_MIRAI_MAX_JSON_BYTES * 2) return null
+    try {
+        const compressed = Buffer.from(trimmed, 'base64')
+        if (compressed.length === 0) return null
+        return zlib
+            .inflateRawSync(compressed, { maxOutputLength: HIKARIA_MIRAI_MAX_DECOMPRESSED_BYTES })
+            .toString('utf8')
+    } catch {
+        return null
+    }
+}
+
+const normalizeHikariaPayload = (ns: Record<string, unknown> | null) => {
+    if (!ns) return null
+    const rawVersion = ns.v ?? ns.version
+    const v = typeof rawVersion === 'number' && Number.isInteger(rawVersion) && rawVersion > 0 ? rawVersion : 1
+    let rawMarkdown: string | null = null
+    if (typeof ns.markdown === 'string') {
+        rawMarkdown = ns.markdown
+    } else if (typeof ns.z === 'string' && !('id' in ns) && !('n' in ns)) {
+        rawMarkdown = inflateHikariaMarkdown(ns.z)
+    }
+    if (typeof rawMarkdown !== 'string' || rawMarkdown.trim().length === 0) return null
+    return { v, markdown: rawMarkdown.slice(0, HIKARIA_MIRAI_MAX_MARKDOWN_CHARS) }
+}
+
+const parseHikariaChunk = (decoded: unknown) => {
+    const ns = extractHikariaNamespace(decoded)
+    if (!ns) return null
+    const { id, i, n } = ns
+    if (typeof id !== 'string' || id.length === 0 || id.length > 32) return null
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 2 || n > HIKARIA_MIRAI_MAX_CHUNKS) return null
+    if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i >= n) return null
+    const rawVersion = ns.v ?? ns.version
+    const v = typeof rawVersion === 'number' && Number.isInteger(rawVersion) && rawVersion > 0 ? rawVersion : 1
+    if (typeof ns.z === 'string' && ns.z.length > 0) return { v, id, i, n, encoding: 'z' as const, data: ns.z }
+    if (typeof ns.c === 'string' && ns.c.length > 0) return { v, id, i, n, encoding: 'c' as const, data: ns.c }
+    return null
+}
+
+class HikariaChunkAssembler {
+    private readonly groups = new Map<
+        string,
+        { v: number; n: number; encoding: 'z' | 'c'; parts: Array<string | undefined> }
+    >()
+
+    push(chunk: NonNullable<ReturnType<typeof parseHikariaChunk>>) {
+        let entry = this.groups.get(chunk.id)
+        if (!entry) {
+            entry = {
+                v: chunk.v,
+                n: chunk.n,
+                encoding: chunk.encoding,
+                parts: new Array<string | undefined>(chunk.n).fill(undefined),
+            }
+            this.groups.set(chunk.id, entry)
+        }
+        if (entry.n !== chunk.n || entry.encoding !== chunk.encoding) return null
+        entry.parts[chunk.i] = chunk.data
+        if (entry.parts.some((p) => p === undefined)) return null
+        this.groups.delete(chunk.id)
+        const joined = entry.parts.join('')
+        const markdown = entry.encoding === 'z' ? inflateHikariaMarkdown(joined) : joined
+        return markdown ? normalizeHikariaPayload({ v: entry.v, markdown }) : null
+    }
+}
 
 /** 语音异步解码完成后的落库/推送回调，由 adapter 在 storage 初始化后注册 */
 type SilkDecodeCompleter = {
@@ -182,6 +268,7 @@ const processMessage = async (
     let replyAnonymous = false
     let markdown = ''
     let button_rows: Message['button_rows'] = []
+    const hikariaChunkAssembler = new HikariaChunkAssembler()
     for (let i = 0; i < oicqMessage.length; i++) {
         const m = oicqMessage[i] || { type: 'unknown', data: {} }
         let appurl
@@ -614,12 +701,27 @@ const processMessage = async (
             }
             case 'mirai':
                 try {
-                    message.mirai = JSON.parse(m.data.data)
-                    if (!message.mirai.eqq) {
-                        message.mirai = null
+                    const parsedMirai = JSON.parse(m.data.data)
+                    if (!isPlainObj(parsedMirai)) break
+                    const hikariaChunk = parseHikariaChunk(parsedMirai)
+                    const hikariaPayload = hikariaChunk
+                        ? hikariaChunkAssembler.push(hikariaChunk)
+                        : normalizeHikariaPayload(extractHikariaNamespace(parsedMirai))
+                    const hasEqq = isPlainObj(parsedMirai.eqq)
+                    if (!hasEqq && !hikariaPayload) {
+                        if (!hikariaChunk && !message.mirai) message.mirai = null
                         break
-                    } else if (message.mirai.eqq.type === 'tg' && message.mirai.eqq.version === 2) {
-                        if (message.mirai.eqq.noSplitSender) break
+                    }
+                    const mergedMirai = {
+                        ...(message.mirai || {}),
+                        ...(hasEqq ? { eqq: parsedMirai.eqq } : {}),
+                        ...(hikariaPayload ? { hikaria: hikariaPayload } : {}),
+                    }
+                    message.mirai = mergedMirai
+                    if (!hasEqq) {
+                        break
+                    } else if (mergedMirai.eqq.type === 'tg' && mergedMirai.eqq.version === 2) {
+                        if (mergedMirai.eqq.noSplitSender) break
                         const index = message.content.indexOf(': \n')
                         let sender = ''
                         if (index > -1) {
@@ -635,7 +737,7 @@ const processMessage = async (
                         }
                         message.username = lastMessage.username = sender
                         lastMessage.content = lastMessage.content.substring(sender.length + 3)
-                    } else if (message.mirai.eqq.type === 'tg') {
+                    } else if (mergedMirai.eqq.type === 'tg') {
                         const index = message.content.indexOf('：\n')
                         let sender = ''
                         if (index > -1) {

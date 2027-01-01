@@ -2436,9 +2436,9 @@ ipcMain.on('popupAvatarMenu', async (event, message: Message, room: Room, ev) =>
         new MenuItem({
             label: `查看头像`,
             click: () => {
-                if (message.mirai && message.mirai.eqq.avatarMd5) {
+                if (message.mirai?.eqq?.avatarMd5) {
                     openImage(getImageUrlByMd5(message.mirai.eqq.avatarMd5))
-                } else if (message.mirai && message.mirai.eqq.avatarUrl) {
+                } else if (message.mirai?.eqq?.avatarUrl) {
                     const QCLOUD_AVATAR_REGEX =
                         /^https:\/\/[a-z0-9\-]+\.cos\.[a-z\-]+\.myqcloud\.com\/[0-9]+-[0-9]+\.jpg$/
                     if (QCLOUD_AVATAR_REGEX.test(message.mirai.eqq.avatarUrl)) openImage(message.mirai.eqq.avatarUrl)
@@ -2463,9 +2463,9 @@ ipcMain.on('popupAvatarMenu', async (event, message: Message, room: Room, ev) =>
             label: '下载头像',
             click: () => {
                 const basename = `${message.username}(${message.senderId})的头像_${new Date().getTime()}`
-                if (message.mirai && message.mirai.eqq.avatarMd5) {
+                if (message.mirai?.eqq?.avatarMd5) {
                     downloadImage(getImageUrlByMd5(message.mirai.eqq.avatarMd5))
-                } else if (message.mirai && message.mirai.eqq.avatarUrl) {
+                } else if (message.mirai?.eqq?.avatarUrl) {
                     const QCLOUD_AVATAR_REGEX =
                         /^https:\/\/[a-z0-9\-]+\.cos\.[a-z\-]+\.myqcloud\.com\/[0-9]+-[0-9]+\.jpg$/
                     if (QCLOUD_AVATAR_REGEX.test(message.mirai.eqq.avatarUrl))
